@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { validBarPayment } from "@/lib/endOfDayReconciliationCore";
 import { calculateEndOfDayTotals, type EndOfDayBarItem, type EndOfDayExpense, type EndOfDayPaymentRow } from "@/lib/endOfDayCore";
 import { isValidCalendarDate, todayMaltaDate } from "@/lib/maltaDate";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
@@ -35,6 +36,9 @@ function mapReport(row: any) {
     },
     voucherReimbursementCents: Number(row.voucher_reimbursement_cents || 0),
     barSalesCents: Number(row.bar_sales_cents || 0),
+    barCashCents: row.bar_cash_cents == null ? null : Number(row.bar_cash_cents),
+    barCardCents: row.bar_card_cents == null ? null : Number(row.bar_card_cents),
+    barDiscrepancyReason: row.bar_discrepancy_reason ?? null,
     grossCents: Number(row.gross_cents || 0),
     expensesTotalCents: Number(row.expenses_total_cents || 0),
     dailyTotalCents: Number(row.daily_total_cents || 0),
@@ -45,7 +49,7 @@ function mapReport(row: any) {
 async function loadReportDetails(supabase: ReturnType<typeof getSupabaseAdmin>, reportId: string) {
   const reportResult = await supabase
     .from("bgm_end_of_day_reports")
-    .select("id,gym_id,business_date,staff_name,shift_sequence,shift_started_at,shift_ended_at,memberships_cash_cents,memberships_card_cents,memberships_other_cents,renewals_cash_cents,renewals_card_cents,renewals_other_cents,voucher_reimbursement_cents,bar_sales_cents,gross_cents,expenses_total_cents,daily_total_cents,submitted_at")
+    .select("id,gym_id,business_date,staff_name,shift_sequence,shift_started_at,shift_ended_at,memberships_cash_cents,memberships_card_cents,memberships_other_cents,renewals_cash_cents,renewals_card_cents,renewals_other_cents,voucher_reimbursement_cents,bar_sales_cents,bar_cash_cents,bar_card_cents,bar_discrepancy_reason,gross_cents,expenses_total_cents,daily_total_cents,submitted_at")
     .eq("id", reportId)
     .maybeSingle();
   if (reportResult.error) throw reportResult.error;
@@ -273,6 +277,11 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const staffName = clean(body.staffName);
     if (!staffName || staffName.length > 120) return jsonError("Staff Name is required.", 400);
+    if (!validBarPayment(body.barCashCents) || !validBarPayment(body.barCardCents)) return jsonError("Enter both Bar cash and card amounts (zero is allowed). Refresh End of Day if necessary.", 400);
+    if (!Number.isSafeInteger(body.expectedBarCents) || body.expectedBarCents < 0 || !("expectedShiftStart" in body) ||
+      (body.expectedShiftStart !== null && (typeof body.expectedShiftStart !== "string" || !Number.isFinite(Date.parse(body.expectedShiftStart))))) return jsonError("Refresh End of Day before submitting.", 400);
+    const reason = clean(body.barDiscrepancyReason);
+    if (reason.length > 250 || (body.barCashCents + body.barCardCents !== body.expectedBarCents && !reason)) return jsonError("Enter a reason for the Bar discrepancy (maximum 250 characters).", 400);
     const rawExpenses = Array.isArray(body.expenses) ? body.expenses : [];
     if (rawExpenses.length > 50) return jsonError("A maximum of 50 expenses is allowed.", 400);
     const expenses: EndOfDayExpense[] = [];
@@ -287,15 +296,21 @@ export async function POST(request: NextRequest) {
 
     const supabase = getSupabaseAdmin();
     const businessDate = todayMaltaDate();
-    const result = await supabase.rpc("bgm_submit_end_of_day", {
+    const result = await supabase.rpc("bgm_submit_reconciled_end_of_day", {
       p_gym_id: gymId,
       p_system_user_id: auth.context.systemUserId,
       p_staff_name: staffName,
       p_business_date: businessDate,
       p_expenses: expenses,
+      p_bar_cash_cents: body.barCashCents,
+      p_bar_card_cents: body.barCardCents,
+      p_bar_discrepancy_reason: reason,
+      p_expected_bar_cents: body.expectedBarCents,
+      p_expected_shift_start: body.expectedShiftStart,
     });
     if (result.error) {
       const message = String(result.error.message || "");
+      if (/has changed/i.test(message)) return jsonError(message, 409);
       if (/required|invalid|positive|maximum|belongs to another gym/i.test(message)) return jsonError(message, 400);
       throw result.error;
     }

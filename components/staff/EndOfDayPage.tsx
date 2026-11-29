@@ -3,12 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Minus, Plus } from "lucide-react";
 import { formatBarEuro, parseEuroCents } from "@/lib/barSalesCore";
+import EndOfDayReconciliation from "./EndOfDayReconciliation";
+import { combinedPayments, type BarReconciliation } from "@/lib/endOfDayReconciliationCore";
 
 type MoneySplit = { cashCents: number; cardCents: number; otherCents: number };
 type Voucher = { voucherCode: string; quantity: number; reimbursementTotalCents: number };
 type BarItem = { itemName: string; quantity: number; unitPriceCents: number; lineTotalCents: number };
 type Expense = { id?: string; description: string; amountCents: number };
-type Report = {
+type Report = BarReconciliation & {
   id: string;
   gymName: string;
   businessDate: string;
@@ -30,6 +32,7 @@ type Preview = {
   gymName: string;
   businessDate: string;
   submitted: boolean;
+  shiftStartedAt: string | null;
   report?: Report | null;
   memberships?: MoneySplit;
   renewals?: MoneySplit;
@@ -65,6 +68,7 @@ function PrintableEndOfDay({ report }: { report: Report }) {
     { title: "New memberships", value: report.memberships },
     { title: "Renewals", value: report.renewals },
   ];
+  const sums = combinedPayments(report.memberships, report.renewals, report, report.barSalesCents, report.voucherReimbursementCents);
   return (
     <article className="bgm-eod-print-only" aria-label="A4 End of Day report">
       <div className="bgm-eod-print-header">
@@ -78,7 +82,13 @@ function PrintableEndOfDay({ report }: { report: Report }) {
             <th>{title}</th><td>{formatBarEuro(value.cashCents)}</td><td>{formatBarEuro(value.cardCents)}</td><td>{formatBarEuro(value.otherCents)}</td>
             <td><strong>{formatBarEuro(value.cashCents + value.cardCents + value.otherCents)}</strong></td>
           </tr>)}
-          <tr><th>Bar sales</th><td colSpan={3}></td><td><strong>{formatBarEuro(report.barSalesCents)}</strong></td></tr>
+          {sums ? <>
+            <tr><th>Bar (declared)</th><td>{formatBarEuro(report.barCashCents!)}</td><td>{formatBarEuro(report.barCardCents!)}</td><td>—</td><td><strong>{formatBarEuro(sums.declaredBar)}</strong></td></tr>
+            <tr><th>Combined payments</th><td><strong>{formatBarEuro(sums.cash)}</strong></td><td><strong>{formatBarEuro(sums.card)}</strong></td><td>{formatBarEuro(sums.other)}</td><td>{formatBarEuro(sums.total)}</td></tr>
+            {report.voucherReimbursementCents > 0 && <tr><th colSpan={4}>Card terminal total (excluding voucher reimbursements)</th><td>{formatBarEuro(sums.terminalCard)}</td></tr>}
+            <tr><th>Bar expected / difference</th><td colSpan={2}>{formatBarEuro(report.barSalesCents)}</td><td colSpan={2}>{formatBarEuro(sums.difference)}</td></tr>
+            {sums.difference !== 0 && <tr><th>Discrepancy reason</th><td colSpan={4} style={{overflowWrap:"anywhere"}}>{report.barDiscrepancyReason}</td></tr>}
+          </> : <tr><th>Bar sales (split not recorded)</th><td colSpan={3}></td><td><strong>{formatBarEuro(report.barSalesCents)}</strong></td></tr>}
         </tbody>
       </table>
       <div className="bgm-eod-print-columns">
@@ -122,6 +132,7 @@ function SubmittedReport({ report }: { report: Report }) {
         <div className="mt-3 space-y-2">{report.barItems.length ? report.barItems.map((item, index) => <div key={`${item.itemName}-${index}`} className="flex justify-between gap-3 text-sm"><span>{item.itemName} × {item.quantity}</span><strong>{formatBarEuro(item.lineTotalCents)}</strong></div>) : <p className="text-sm text-zinc-500">No Bar sales.</p>}</div>
         <p className="mt-4 border-t border-zinc-200 pt-3 text-right text-xl font-black">{formatBarEuro(report.barSalesCents)}</p>
       </section>
+      <EndOfDayReconciliation {...report} />
       <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm"><h2 className="text-xl font-black">Expenses</h2><div className="mt-3 space-y-2">{report.expenses.length ? report.expenses.map((expense, index) => <div key={expense.id || index} className="flex justify-between gap-3 text-sm"><span>{expense.description}</span><strong>{formatBarEuro(expense.amountCents)}</strong></div>) : <p className="text-sm text-zinc-500">No expenses.</p>}</div></section>
       <section className="rounded-3xl bg-zinc-950 p-5 text-white"><div className="flex justify-between"><span>Gross</span><strong>{formatBarEuro(report.grossCents)}</strong></div><div className="mt-2 flex justify-between"><span>Expenses</span><strong>- {formatBarEuro(report.expensesTotalCents)}</strong></div><div className="mt-4 flex justify-between border-t border-zinc-700 pt-4 text-2xl font-black"><span>End of Day Total</span><span className="text-orange-400">{formatBarEuro(report.dailyTotalCents)}</span></div></section>
       </div>
@@ -132,6 +143,9 @@ function SubmittedReport({ report }: { report: Report }) {
 export default function EndOfDayPage() {
   const [data, setData] = useState<Preview | null>(null);
   const [staffName, setStaffName] = useState("");
+  const [barCash, setBarCash] = useState("");
+  const [barCard, setBarCard] = useState("");
+  const [barReason, setBarReason] = useState("");
   const [expenses, setExpenses] = useState<ExpenseDraft[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -184,17 +198,23 @@ export default function EndOfDayPage() {
   const renewals = data.renewals || { cashCents: 0, cardCents: 0, otherCents: 0 };
   const grossCents = Number(data.grossCents || 0);
   const finalCents = grossCents - expenseState.total;
+  const barCashCents = parseEuroCents(barCash);
+  const barCardCents = parseEuroCents(barCard);
+  const expectedBarCents = Number(data.barSalesCents || 0);
+  const sums = combinedPayments(memberships, renewals, {barCashCents,barCardCents}, expectedBarCents, Number(data.voucherReimbursementCents || 0));
 
   async function submit() {
     if (!staffName.trim()) { setError("Enter the Staff Name before submitting End of Day."); return; }
     if (expenseState.invalid) { setError("Complete each expense description and positive amount before submitting."); return; }
+    if (!sums) { setError("Enter both Bar cash and card amounts (zero is allowed)."); return; }
+    if (sums.difference !== 0 && !barReason.trim()) { setError("Enter a reason for the Bar discrepancy."); return; }
     setSubmitting(true);
     setError("");
     try {
       const response = await fetch("/api/system/end-of-day", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ staffName: staffName.trim(), expenses: expenseState.prepared }),
+        body: JSON.stringify({ staffName: staffName.trim(), expenses: expenseState.prepared, barCashCents, barCardCents, barDiscrepancyReason: sums.difference !== 0 ? barReason.trim() : "", expectedBarCents, expectedShiftStart: data?.shiftStartedAt ?? null }),
       });
       const payload = await response.json();
       if (!response.ok || !payload.report?.id) throw new Error(payload.error || "Could not confirm the End of Day submission.");
@@ -233,7 +253,16 @@ export default function EndOfDayPage() {
         <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
           <div className="flex items-end justify-between gap-3"><div><h2 className="text-xl font-black">Bar</h2><p className="mt-1 text-sm text-zinc-500">Open Bar sales since the previous End of Day.</p></div><strong className="text-2xl font-black">{formatBarEuro(Number(data.barSalesCents || 0))}</strong></div>
           <div className="mt-4 space-y-2">{(data.barItems || []).length ? (data.barItems || []).map((item, index) => <div key={`${item.itemName}-${index}`} className="flex justify-between gap-3 text-sm"><span>{item.itemName} × {item.quantity}</span><strong>{formatBarEuro(item.lineTotalCents)}</strong></div>) : <p className="text-sm text-zinc-500">No Bar sales in this open period.</p>}</div>
+          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-zinc-200 pt-4">
+            <label className="text-sm font-black">Cash (€)<input aria-label="Bar cash" inputMode="decimal" value={barCash} onChange={e=>setBarCash(e.target.value)} placeholder="0.00" className="mt-1 w-full rounded-xl border border-zinc-300 px-3 py-3" /></label>
+            <label className="text-sm font-black">Card (€)<input aria-label="Bar card" inputMode="decimal" value={barCard} onChange={e=>setBarCard(e.target.value)} placeholder="0.00" className="mt-1 w-full rounded-xl border border-zinc-300 px-3 py-3" /></label>
+          </div>
+          {sums && <div className="mt-3 space-y-2">
+            <p className={sums.difference===0?"font-bold text-emerald-700":"font-bold text-red-700"}>Declared: {formatBarEuro(sums.declaredBar)} · Difference: {formatBarEuro(sums.difference)}</p>
+            {sums.difference!==0 && <label className="block text-sm font-black text-red-700">Reason for discrepancy (required)<textarea aria-label="Bar discrepancy reason" maxLength={250} value={barReason} onChange={e=>setBarReason(e.target.value)} className="mt-1 w-full rounded-xl border border-red-300 p-3 text-zinc-950" rows={2}/></label>}
+          </div>}
         </section>
+        {sums && <EndOfDayReconciliation memberships={memberships} renewals={renewals} barSalesCents={expectedBarCents} voucherReimbursementCents={Number(data.voucherReimbursementCents||0)} barCashCents={barCashCents} barCardCents={barCardCents} barDiscrepancyReason={barReason} />}
 
         <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black">Expenses</h2><p className="mt-1 text-sm text-zinc-500">Add each expense that belongs to this open End of Day period.</p></div><button type="button" onClick={() => { setExpenses((current) => [...current, { id: nextId, description: "", value: "" }]); setNextId((value) => value + 1); }} className="inline-flex items-center gap-2 rounded-xl bg-orange-50 px-4 py-3 text-sm font-black text-orange-700"><Plus className="h-4 w-4" /> Add expense</button></div>
