@@ -223,7 +223,9 @@ export default function StaffMembershipReviewModal({
   const [activeConfirmation, setActiveConfirmation] = useState<{ activatedAt: string; expiryDate?: string; extensionMonths?: number; extensionDays?: number } | null>(null);
   const barcodeRef = useRef<HTMLInputElement>(null);
 
+  const detailRequestSequence = useRef(0);
   const loadDetail = useCallback(async () => {
+    const sequence = ++detailRequestSequence.current;
     const response = await fetch(
       `/api/system/members/applications/${encodeURIComponent(applicationId)}`,
       { cache: "no-store", credentials: "same-origin" }
@@ -232,6 +234,7 @@ export default function StaffMembershipReviewModal({
     if (!response.ok) {
       throw new Error(data.error || "Could not load membership application.");
     }
+    if (sequence !== detailRequestSequence.current) return;
     const next = data.application as Application;
     const snapshot = editableSnapshot(next);
     setApplication(next);

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   normalizeDiscountCode,
+  isVoucherPercentage,
   validatePriceMatrix,
   type DeclarationKey,
   type MembershipDurationKey,
@@ -454,9 +455,9 @@ export async function POST(request: NextRequest) {
         code = normalizeDiscountCode(requiredString(body.code, "Discount code"));
         percentage = Number(body.percentage);
         promotion = parseVoucherPromotion(body);
-        if (!Number.isInteger(percentage) || percentage < 0 || percentage > 100 ||
+        if (!isVoucherPercentage(percentage) ||
             (percentage === 0 && promotion.extension_months === 0 && !promotion.extension_days)) {
-          throw new Error("Enter a percentage discount (0–100) or additional free months or days.");
+          throw new Error("Enter a percentage discount (0–100, up to two decimal places) or additional free months or days.");
         }
         bonus = parseTimedVoucherBonus(body, percentage, promotion.extension_months, promotion.extension_days);
         active = body.active === undefined ? true : body.active === true;

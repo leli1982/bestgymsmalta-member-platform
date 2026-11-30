@@ -50,7 +50,7 @@ declare
   v_previous_sequence integer := 0;
   v_shift_sequence integer;
   v_shift_start timestamptz;
-  v_shift_end timestamptz := now();
+  v_shift_end timestamptz;
   v_has_previous_shift boolean := false;
 begin
   if p_gym_id is null or btrim(p_gym_id) = '' or p_system_user_id is null or p_business_date is null then
@@ -79,6 +79,7 @@ begin
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended('bgm-eod:' || p_gym_id, 0));
+  v_shift_end := clock_timestamp();
 
   select shift_ended_at
   into v_shift_start

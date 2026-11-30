@@ -23,7 +23,7 @@ create table public.bgm_membership_payment_receipts (
   reimbursement_cents integer not null check (reimbursement_cents >= 0),
   voucher_id uuid references public.bgm_discount_codes(id) on delete restrict,
   voucher_code text,
-  voucher_percentage integer,
+  voucher_percentage numeric check (voucher_percentage is null or (voucher_percentage between 0 and 100 and voucher_percentage=trunc(voucher_percentage,2))),
   voucher_terms jsonb,
   voucher_approval_id uuid,
   extension_months integer not null default 0 check (extension_months between 0 and 120),
