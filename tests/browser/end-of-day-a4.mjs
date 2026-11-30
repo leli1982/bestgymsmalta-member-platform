@@ -22,7 +22,10 @@ async function waitForServer() {
   }
 }
 
-function fixture(count) {
+function fixture(count, combined = false) {
+  const voucherCents = Math.min(count * 200, 11500);
+  const barCash = Math.floor(count * 100 / 2);
+  const barCard = count * 100 - barCash;
   return {
     id: "11111111-2222-4333-8444-555555555555",
     gymName: "Tal Qroqq Gym",
@@ -36,7 +39,8 @@ function fixture(count) {
     barItems: Array.from({ length: count }, (_, i) => ({
       itemName: "Example bar item " + (i+1), quantity: 1, unitPriceCents: 100, lineTotalCents: 100,
     })),
-    voucherReimbursementCents: count * 200,
+    voucherReimbursementCents: voucherCents,
+    ...(combined ? { countedCashCents: 7000 + barCash, countedCardCents: 11500 - voucherCents + barCard, barCashCents: barCash, barCardCents: barCard, barDiscrepancyReason: null } : {}),
     barSalesCents: count * 100,
     grossCents: 18500 + count * 100,
     expenses: Array.from({ length: count }, (_, i) => ({
@@ -48,7 +52,7 @@ function fixture(count) {
   };
 }
 
-async function verifySubmittedReport(context, count) {
+async function verifySubmittedReport(context, count, combined = false) {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -58,7 +62,7 @@ async function verifySubmittedReport(context, count) {
   });
   await page.route("**/api/system/end-of-day*", route =>
     route.fulfill({ json: { gymId: "bgm-browser-gym", gymName: "Tal Qroqq Gym",
-      businessDate: "2026-11-18", submitted: true, report: fixture(count) } })
+      businessDate: "2026-11-18", submitted: true, report: fixture(count, combined) } })
   );
   await page.goto(origin + "/staff/end-of-day");
   await page.getByText("End of Day submitted").waitFor({ timeout: 15000 });
@@ -73,9 +77,53 @@ async function verifySubmittedReport(context, count) {
   assert.match(text, /END OF DAY TOTAL/);
   assert.match(text, /Example Staff/);
   if (count > 12) assert.match(text, /additional bar items: see digital report/);
+  if (combined) {
+    assert.match(text, /Staff Closing Reconciliation/);
+    assert.match(text, /Calculated Bar cash/);
+    assert.match(text, /Calculated Bar card/);
+    assert.match(text, /Card slips found/);
+    assert.match(text, /Combined closing difference/);
+  } else assert.doesNotMatch(text, /Staff Closing Reconciliation/);
   await page.getByRole("button", { name: /PRINT \/ REPRINT A4 END OF DAY/ }).click();
   assert.equal(await page.evaluate(() => window.__printTestCalls), 1, "manual reprint available");
   assert.deepEqual(errors, [], "no browser exceptions");
+  await page.close();
+}
+
+async function verifyCombinedEntry(context) {
+  const page = await context.newPage();
+  const report = { ...fixture(0), memberships:{cashCents:49500,cardCents:30000,otherCents:0}, renewals:{cashCents:49500,cardCents:15800,otherCents:0}, vouchers:[{voucherCode:"STUDENT VOUCHER",quantity:1,reimbursementTotalCents:30000}], barItems:[{itemName:"Test Bar sales",quantity:1,lineTotalCents:15290,unitPriceCents:15290}], voucherReimbursementCents:30000, barSalesCents:15290, grossCents:160090, dailyTotalCents:160090, countedCashCents:101920,countedCardCents:28170,barCashCents:2920,barCardCents:12370 };
+  let body;
+  await page.addInitScript(() => { window.print = () => {}; });
+  await page.route("**/api/system/end-of-day*", async route => {
+    if (route.request().method() === "POST") {
+      body = route.request().postDataJSON();
+      return route.fulfill({ json:{ ok:true, report } });
+    }
+    return route.fulfill({ json:{ ...report, gymId:"bgm-browser-gym", submitted:false, shiftStartedAt:null } });
+  });
+  await page.goto(origin + "/staff/end-of-day");
+  await page.getByLabel("Total cash counted", {exact:true}).fill("1019.20");
+  await page.getByLabel("Total card slips found", {exact:true}).fill("281.70");
+  const summary=page.locator(".bgm-eod-screen-report [aria-label='Staff Closing Reconciliation']").or(page.locator("section[aria-label='Staff Closing Reconciliation']"));
+  await summary.getByText("SHIFT BALANCED").waitFor();
+  assert.match(await summary.textContent(), /29\.20/);
+  assert.match(await summary.textContent(), /123\.70/);
+  assert.match(await summary.textContent(), /281\.70/);
+  assert.equal(await page.getByLabel("Bar discrepancy reason").count(),0);
+  await page.getByLabel("Total cash counted", {exact:true}).fill("1009.20");
+  await page.getByLabel("Bar discrepancy reason").waitFor();
+  await page.getByLabel("Total cash counted", {exact:true}).fill("1019.20");
+  await page.getByLabel("End of Day Staff Name").fill("Example Staff");
+  await page.getByRole("button",{name:"Print + Submit"}).click();
+  await page.getByText("End of Day submitted").waitFor();
+  assert.equal(body.countedCashCents,101920);
+  assert.equal(body.countedCardCents,28170);
+  assert.equal(body.expectedMembershipCashCents,99000);
+  assert.equal(body.expectedMembershipCardCents,45800);
+  assert.equal(body.expectedVoucherCents,30000);
+  assert.equal(body.barDiscrepancyReason,"");
+  assert.equal("barCashCents" in body,false);
   await page.close();
 }
 
@@ -85,6 +133,9 @@ try {
   const context = await browser.newContext({ viewport: { width: 1200, height: 900 } });
   await verifySubmittedReport(context, 3);
   await verifySubmittedReport(context, 70);
+  await verifySubmittedReport(context, 3, true);
+  await verifySubmittedReport(context, 70, true);
+  await verifyCombinedEntry(context);
   console.log("PASS: monochrome End of Day A4 PDF is one page, no unintended reprint on reopen, manual reprint available");
 } finally {
   if (browser) await browser.close();
