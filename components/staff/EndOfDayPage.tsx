@@ -116,7 +116,22 @@ function PrintableEndOfDay({ report }: { report: Report }) {
   );
 }
 
+function CardClosingSummary({ sums, voucherCents }: { sums: ReturnType<typeof combinedPayments>; voucherCents: number }) {
+  return (
+    <section aria-label="Card closing reconciliation" className="rounded-3xl border-2 border-zinc-300 bg-white p-5 shadow-sm">
+      <h2 className="text-xl font-black text-zinc-950">Card closing reconciliation</h2>
+      {sums ? <>
+        <div className="mt-3 flex justify-between gap-3 text-sm"><span>Total card sales (memberships and Bar)</span><strong>{formatBarEuro(sums.card)}</strong></div>
+        <div className="mt-2 flex justify-between gap-3 text-sm"><span>Less: expected voucher reimbursements</span><strong>− {formatBarEuro(voucherCents)}</strong></div>
+        <div className="mt-3 flex justify-between gap-3 border-t border-zinc-200 pt-3 font-black text-zinc-950"><span>Expected card terminal total</span><span className="text-2xl tabular-nums">{formatBarEuro(sums.terminalCard)}</span></div>
+        <p className="mt-2 text-xs text-zinc-500">Compare with the card terminal closing report. Voucher reimbursements remain included in official shift income.</p>
+      </> : <p className="mt-2 text-sm text-zinc-500">Card closing total is available when the Bar payment split has been recorded.</p>}
+    </section>
+  );
+}
+
 function SubmittedReport({ report }: { report: Report }) {
+  const sums = combinedPayments(report.memberships, report.renewals, report, report.barSalesCents, report.voucherReimbursementCents);
   return (
     <div>
       <PrintableEndOfDay report={report} />
@@ -138,6 +153,7 @@ function SubmittedReport({ report }: { report: Report }) {
       {!!report.studentVoucherReviewCount && <p className="text-sm font-bold text-amber-700">{report.studentVoucherReviewCount} Student Voucher use(s) require eligibility review; expected reimbursement is not confirmed received.</p>}
       <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm"><h2 className="text-xl font-black">Expenses</h2><div className="mt-3 space-y-2">{report.expenses.length ? report.expenses.map((expense, index) => <div key={expense.id || index} className="flex justify-between gap-3 text-sm"><span>{expense.description}</span><strong>{formatBarEuro(expense.amountCents)}</strong></div>) : <p className="text-sm text-zinc-500">No expenses.</p>}</div></section>
       <section className="rounded-3xl bg-zinc-950 p-5 text-white"><div className="flex justify-between"><span>Gross</span><strong>{formatBarEuro(report.grossCents)}</strong></div><div className="mt-2 flex justify-between"><span>Expenses</span><strong>- {formatBarEuro(report.expensesTotalCents)}</strong></div><div className="mt-4 flex justify-between border-t border-zinc-700 pt-4 text-2xl font-black"><span>End of Day Total</span><span className="text-orange-400">{formatBarEuro(report.dailyTotalCents)}</span></div></section>
+      <CardClosingSummary sums={sums} voucherCents={report.voucherReimbursementCents} />
       </div>
     </div>
   );
@@ -278,6 +294,8 @@ export default function EndOfDayPage() {
           <div className="mt-2 flex justify-between gap-3 text-sm"><span>Expenses</span><strong>- {formatBarEuro(expenseState.total)}</strong></div>
           <div className="mt-4 flex justify-between gap-3 border-t border-zinc-700 pt-4 text-2xl font-black"><span>End of Day Total</span><span className="text-orange-400">{formatBarEuro(finalCents)}</span></div>
         </section>
+
+        <CardClosingSummary sums={sums} voucherCents={Number(data.voucherReimbursementCents || 0)} />
 
         <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
           <label className="block text-sm font-black">Staff Name <span className="text-red-600">*</span>
