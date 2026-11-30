@@ -8,6 +8,7 @@ const TEST_SUPABASE_URL = "https://vlvyqdjhzdcxatilbdiv.supabase.co";
 const TEST_ONLY_PREVIEW_BRANCHES = new Set([
   "fix/voucher-months-days-20261130",
   "fix/eod-card-closing-display-20261130",
+  "feature/payment-print-sign-activate-v3-20261130",
   "feature/tablet-enrollment-membership-settings",
   "feature/launch-member-reconciliation",
   "feature/protected-developer-account",
