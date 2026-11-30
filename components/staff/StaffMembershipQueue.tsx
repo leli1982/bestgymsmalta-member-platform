@@ -21,7 +21,7 @@ type QueueApplication = {
   kind: "new" | "renewal";
   source: "tablet" | "staff";
   reviewedBySystemUserId: string | null;
-  status: "submitted" | "awaiting_payment";
+  status: "submitted" | "awaiting_payment" | "paid_pending_signature";
   membershipType: string;
   enrollmentGymId: string;
   enrollmentGymName: string;
@@ -230,8 +230,8 @@ export default function StaffMembershipQueue({
                 {application.source === "tablet" ? "Online application" : "Staff application"} · {application.kind === "renewal" ? "Renewal" : "New membership"} · {formatSubmitted(application.submittedAt, application.createdAt)} · {application.reference}
               </span>
             </span>
-            <span className={`rounded-full px-3 py-1.5 text-[11px] font-black ${needsReview(application) ? "bg-orange-100 text-orange-800" : "bg-emerald-100 text-emerald-800"}`}>
-              {needsReview(application) ? "REVIEW" : "COMPLETE"}
+            <span className={`rounded-full px-3 py-1.5 text-[11px] font-black ${application.status === "paid_pending_signature" ? "bg-yellow-100 text-yellow-900" : needsReview(application) ? "bg-orange-100 text-orange-800" : "bg-emerald-100 text-emerald-800"}`}>
+              {application.status === "paid_pending_signature" ? "PAID — AWAITING SIGNATURE" : needsReview(application) ? "REVIEW" : "COMPLETE"}
             </span>
           </button>
         ))}
