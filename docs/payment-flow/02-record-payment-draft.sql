@@ -258,7 +258,8 @@ begin
     discount_code_id=receipt.voucher_id,discount_code_snapshot=receipt.voucher_code,discount_percentage_snapshot=receipt.voucher_percentage,
     discount_amount_cents=receipt.discount_amount_cents,final_amount_cents=receipt.final_amount_cents,
     discount_reimbursement_cents_snapshot=receipt.reimbursement_cents,
-    voucher_terms_snapshot=receipt.voucher_terms,voucher_extension_months_snapshot=receipt.extension_months,
+    voucher_terms_snapshot=case when receipt.voucher_terms ? 'extensionMonths' then receipt.voucher_terms else null end,
+    voucher_extension_months_snapshot=receipt.extension_months,
     voucher_extension_days_snapshot=receipt.extension_days,
     voucher_base_expiry_date_snapshot=case when receipt.extension_months>0 or receipt.extension_days>0 then receipt.base_expires_on else null end,
     expiry_date=receipt.expires_on,updated_at=clock_timestamp()
