@@ -31,7 +31,7 @@ declare
   method text := lower(btrim(coalesce(p_payment_method,'')));
   other_text text := nullif(btrim(coalesce(p_payment_other_text,'')),'');
   staff text := nullif(btrim(coalesce(p_payment_staff_name,'')),'');
-  code text := upper(btrim(coalesce(p_discount_code,'')));
+  requested_code text := upper(btrim(coalesce(p_discount_code,'')));
   collected_at timestamptz;
   today date;
   final_cents integer;
@@ -65,7 +65,7 @@ begin
     if receipt.payment_method is distinct from method
       or receipt.payment_other_text is distinct from other_text
       or receipt.final_amount_cents is distinct from p_expected_final_amount_cents
-      or upper(coalesce(receipt.voucher_code,'')) is distinct from code then
+      or upper(coalesce(receipt.voucher_code,'')) is distinct from requested_code then
       raise exception 'Payment is already recorded. Resume the paid application instead.';
     end if;
     return jsonb_build_object('receiptId',receipt.id,'applicationId',a.id,'status',a.status,
@@ -172,8 +172,8 @@ begin
 
   final_cents:=a.base_price_cents;
   final_expiry:=a.expiry_date;
-  if code<>'' then
-    select * into v from public.bgm_discount_codes where upper(btrim(bgm_discount_codes.code))=code for update;
+  if requested_code<>'' then
+    select * into v from public.bgm_discount_codes where upper(btrim(bgm_discount_codes.code))=requested_code for update;
     if not found or not v.active or (v.valid_from is not null and today<v.valid_from)
       or (v.valid_until is not null and today>v.valid_until) then raise exception 'Discount code is unavailable.'; end if;
     select count(*) into reserved_count from public.bgm_membership_payment_receipts where voucher_id=v.id and activated_at is null;
