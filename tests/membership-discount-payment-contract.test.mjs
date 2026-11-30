@@ -41,7 +41,9 @@ test("staff discount preview accepts a code only and derives all values server-s
   assert.match(discountRoute, /discountAmountCents/);
   assert.match(discountRoute, /finalAmountCents/);
   assert.doesNotMatch(discountRoute, /body\.(?:percentage|basePriceCents|discountAmountCents|finalAmountCents)/);
-  assert.doesNotMatch(discountRoute, /\.update\([^)]*successful_uses|successful_uses\s*\+/s);
+  assert.doesNotMatch(discountRoute, /\.(?:update|insert|upsert|delete)\(/);
+  assert.match(discountRoute, /from\("bgm_pending_voucher_reservations"\)/);
+  assert.match(discountRoute, /discount\.successful_uses\s*\+\s*reservedUses\s*>=\s*discount\.max_uses/);
 });
 
 test("activation accepts payment details and discount code but never client price or percentage values", () => {
