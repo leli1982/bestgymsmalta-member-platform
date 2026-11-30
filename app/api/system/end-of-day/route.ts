@@ -133,9 +133,8 @@ async function staffPreview(request: NextRequest) {
   const shiftStartedAt = latestGlobalShiftResult.data?.shift_ended_at || null;
   const shiftStartDate = shiftStartedAt ? todayMaltaDate(new Date(shiftStartedAt)) : businessDate;
 
-  const paymentsResult = await supabase.from("bgm_membership_applications")
+  const paymentsResult = await supabase.from("bgm_end_of_day_paid_applications")
     .select("application_kind,payment_method,final_amount_cents,discount_code_snapshot,discount_reimbursement_cents_snapshot,payment_received_at,activated_at,submitted_at")
-    .eq("status", "activated")
     .eq("enrollment_gym_id", gymId)
     .gte("payment_business_date", shiftStartDate)
     .lte("payment_business_date", businessDate);
