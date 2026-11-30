@@ -7,7 +7,6 @@ import {
   Home,
   MapPinned,
   UserCircle,
-  Users,
   Video,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
@@ -28,7 +27,6 @@ const approvedHomeNavItems = [
   { label: "Home", href: "/", icon: Home },
   { label: "Gyms", href: "/gyms", icon: MapPinned },
   { label: "Workouts", href: "/trainer", icon: Dumbbell },
-  { label: "Community", href: "/member-showcase", icon: Users },
   { label: "Profile", href: "/member-login", icon: UserCircle },
 ];
 

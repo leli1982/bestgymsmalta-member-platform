@@ -88,7 +88,7 @@ test("nearest gym keeps location behavior while using the compact mockup row", (
   assert.match(closestGym, /navigator\.geolocation\.getCurrentPosition/);
 });
 
-test("member home uses the approved light five-item bottom navigation", () => {
+test("member home uses the approved light four-item bottom navigation", () => {
   const page = readFileSync(pagePath, "utf8");
   const shell = readFileSync(shellPath, "utf8");
   const nav = readFileSync(navPath, "utf8");
@@ -99,6 +99,7 @@ test("member home uses the approved light five-item bottom navigation", () => {
   assert.match(nav, /Home/);
   assert.match(nav, /Gyms/);
   assert.match(nav, /Workouts/);
-  assert.match(nav, /Community/);
+  assert.doesNotMatch(nav, /label: "Community"/);
+  assert.doesNotMatch(nav, /href: "\/member-showcase"/);
   assert.match(nav, /Profile/);
 });
