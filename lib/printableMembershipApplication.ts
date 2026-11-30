@@ -52,6 +52,8 @@ export type PrintableApplication = {
   status: string;
   submittedAt: string | null;
   paymentReceivedAt: string | null;
+  paymentReceiptId?: string | null;
+  paidPrintConfirmedAt?: string | null;
   activatedAt: string | null;
   applicationStaffName: string | null;
   activationStaffName: string | null;
@@ -97,6 +99,8 @@ export async function loadPrintableMembershipApplication(applicationId: string):
   const application = applicationResult.data;
   if (!application) throw new Error("Membership application not found.");
 
+  const paidReceipt = application.status === "paid_pending_signature" ? await supabase.from("bgm_membership_payment_receipts").select("id,printed_at").eq("application_id",applicationId).maybeSingle() : {data:null,error:null};
+  if(paidReceipt.error) throw paidReceipt.error;
   const [participantsResult, gymResult, accessGymResult, membershipResult] = await Promise.all([
     supabase
       .from("bgm_membership_application_members")
@@ -173,11 +177,9 @@ export async function loadPrintableMembershipApplication(applicationId: string):
   const printableParticipants: PrintableParticipant[] = participants.map((participant, index) => {
     const memberId = resolvedMemberIds[index] || null;
     const member = memberId ? memberById.get(memberId) : null;
-    const barcode =
-      (memberId ? activeCardByMember.get(memberId) : null) ||
-      reservedByParticipant.get(participant.id) ||
-      participant.renewal_scanned_barcode ||
-      null;
+    const barcode = application.status === "paid_pending_signature"
+      ? reservedByParticipant.get(participant.id) || participant.renewal_scanned_barcode || (memberId ? activeCardByMember.get(memberId) : null) || null
+      : (memberId ? activeCardByMember.get(memberId) : null) || reservedByParticipant.get(participant.id) || participant.renewal_scanned_barcode || null;
     const photoUrl = memberId && member?.official_photo_path
       ? `/api/system/members/photo/${encodeURIComponent(memberId)}?inline=1`
       : participant.official_photo_path
@@ -236,6 +238,8 @@ export async function loadPrintableMembershipApplication(applicationId: string):
     status: application.status,
     submittedAt: application.submitted_at,
     paymentReceivedAt: application.payment_received_at,
+    paymentReceiptId: paidReceipt.data?.id || null,
+    paidPrintConfirmedAt: paidReceipt.data?.printed_at || null,
     activatedAt: application.activated_at,
     applicationStaffName: application.staff_name,
     activationStaffName: membershipResult.data?.activation_staff_name || null,
