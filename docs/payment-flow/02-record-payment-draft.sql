@@ -12,7 +12,8 @@ create function public.bgm_record_membership_payment(
   p_system_user_id uuid,
   p_expected_application_updated_at timestamptz,
   p_expected_final_amount_cents integer,
-  p_voucher_quote jsonb
+  p_voucher_quote jsonb,
+  p_expected_participant_revisions jsonb
 ) returns jsonb language plpgsql security invoker set search_path = '' as $$
 declare
   a public.bgm_membership_applications%rowtype;
@@ -28,6 +29,9 @@ declare
   hold_barcode text;
   original_card_id uuid;
   original_expiry date;
+  expected_participant jsonb;
+  reviewed_reserved_barcode text;
+  reviewed_current_barcode text;
   participant_count integer;
   approval_id uuid;
   voucher_terms jsonb;
@@ -119,6 +123,28 @@ begin
   if a.membership_type='couples' and a.same_address_verified_at is null then
     raise exception 'Same-address verification is required.';
   end if;
+
+  if p_expected_participant_revisions is null or jsonb_typeof(p_expected_participant_revisions)<>'array'
+    or jsonb_array_length(p_expected_participant_revisions)<>participant_count then
+    raise exception 'Reviewed participant details are required before taking payment.';
+  end if;
+  for part in select * from public.bgm_membership_application_members where application_id=a.id order by participant_order for update loop
+    select value into expected_participant from jsonb_array_elements(p_expected_participant_revisions) where value->>'id'=part.id::text;
+    if not found or (expected_participant->>'updatedAt')::timestamptz is distinct from part.updated_at then
+      raise exception 'Participant details have changed. Review again before taking payment.';
+    end if;
+    select barcode_value into reviewed_reserved_barcode from public.bgm_member_card_credentials
+      where application_member_id=part.id and status='reserved' for update;
+    select barcode_value into reviewed_current_barcode from public.bgm_member_card_credentials
+      where member_id=coalesce(part.existing_member_id,part.matched_member_id) and status='active' for update;
+    if expected_participant->>'reservedBarcode' is distinct from reviewed_reserved_barcode
+      or expected_participant->>'currentBarcode' is distinct from reviewed_current_barcode then
+      raise exception 'Verified card has changed. Review again before taking payment.';
+    end if;
+    if part.existing_member_id is null and part.matched_member_id is not null and part.identity_match_state in ('active','expired_inactive') then
+      raise exception 'Resolve the existing member identity before taking payment.';
+    end if;
+  end loop;
 
   -- Reserve BGM numbers before the paid copy can be printed; no permanent
   -- member, membership entitlement or active card is created by this call.
@@ -275,5 +301,5 @@ begin
     'expiryDate',receipt.expires_on,'idempotent',false);
 end;
 $$;
-revoke all on function public.bgm_record_membership_payment(uuid,text,text,text,text,uuid,timestamptz,integer,jsonb) from public,anon,authenticated;
-grant execute on function public.bgm_record_membership_payment(uuid,text,text,text,text,uuid,timestamptz,integer,jsonb) to service_role;
+revoke all on function public.bgm_record_membership_payment(uuid,text,text,text,text,uuid,timestamptz,integer,jsonb,jsonb) from public,anon,authenticated;
+grant execute on function public.bgm_record_membership_payment(uuid,text,text,text,text,uuid,timestamptz,integer,jsonb,jsonb) to service_role;
