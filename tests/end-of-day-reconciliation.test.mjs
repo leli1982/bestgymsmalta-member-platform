@@ -15,3 +15,19 @@ test("missing and historical splits never masquerade as zero; explicit zero is v
  assert.ok(combinedPayments(membership,renewal,{barCashCents:0,barCardCents:0},0,0));
  for(const v of [null,undefined,"0",-1,1.1,Infinity,100000001]) assert.equal(validBarPayment(v),false);
 });
+
+test("staff card closing subtracts reimbursements only, not cash or official combined totals",()=>{
+ const newSales={cashCents:49500,cardCents:30000,otherCents:0};
+ const renewals={cashCents:49500,cardCents:15800,otherCents:0};
+ const bar={barCashCents:101920,barCardCents:28170};
+ const r=combinedPayments(newSales,renewals,bar,15290,30000);
+ assert.equal(r.card,73970);
+ assert.equal(r.terminalCard,43970);
+ assert.equal(r.cash,200920);
+ assert.equal(r.total,274890);
+ const threeVouchers=combinedPayments({...newSales,cardCents:90000},renewals,bar,15290,90000);
+ assert.equal(threeVouchers.terminalCard,43970);
+ assert.equal(threeVouchers.cash,r.cash);
+ const noVouchers=combinedPayments({...newSales,cardCents:0},renewals,bar,15290,0);
+ assert.equal(noVouchers.terminalCard,noVouchers.card);
+});
