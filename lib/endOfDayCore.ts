@@ -60,10 +60,10 @@ export function calculateEndOfDayTotals(
     else if (method === "card") target.cardCents += finalAmount;
     else target.otherCents += finalAmount;
 
-    if (kind === "new") {
+    if (kind === "new" || kind === "renewal") {
       const reimbursement = cents(row.discountReimbursementCentsSnapshot);
       if (reimbursement > 0) {
-        memberships.cardCents += reimbursement;
+        target.cardCents += reimbursement;
         voucherReimbursementCents += reimbursement;
         const voucherCode = String(row.discountCodeSnapshot || "VOUCHER").trim() || "VOUCHER";
         const current = vouchers.get(voucherCode) || {

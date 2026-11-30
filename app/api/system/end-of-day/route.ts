@@ -35,6 +35,7 @@ function mapReport(row: any) {
       otherCents: Number(row.renewals_other_cents || 0),
     },
     voucherReimbursementCents: Number(row.voucher_reimbursement_cents || 0),
+    studentVoucherReviewCount: Number(row.student_voucher_review_count || 0),
     barSalesCents: Number(row.bar_sales_cents || 0),
     barCashCents: row.bar_cash_cents == null ? null : Number(row.bar_cash_cents),
     barCardCents: row.bar_card_cents == null ? null : Number(row.bar_card_cents),
@@ -49,7 +50,7 @@ function mapReport(row: any) {
 async function loadReportDetails(supabase: ReturnType<typeof getSupabaseAdmin>, reportId: string) {
   const reportResult = await supabase
     .from("bgm_end_of_day_reports")
-    .select("id,gym_id,business_date,staff_name,shift_sequence,shift_started_at,shift_ended_at,memberships_cash_cents,memberships_card_cents,memberships_other_cents,renewals_cash_cents,renewals_card_cents,renewals_other_cents,voucher_reimbursement_cents,bar_sales_cents,bar_cash_cents,bar_card_cents,bar_discrepancy_reason,gross_cents,expenses_total_cents,daily_total_cents,submitted_at")
+    .select("id,gym_id,business_date,staff_name,shift_sequence,shift_started_at,shift_ended_at,memberships_cash_cents,memberships_card_cents,memberships_other_cents,renewals_cash_cents,renewals_card_cents,renewals_other_cents,voucher_reimbursement_cents,student_voucher_review_count,bar_sales_cents,bar_cash_cents,bar_card_cents,bar_discrepancy_reason,gross_cents,expenses_total_cents,daily_total_cents,submitted_at")
     .eq("id", reportId)
     .maybeSingle();
   if (reportResult.error) throw reportResult.error;

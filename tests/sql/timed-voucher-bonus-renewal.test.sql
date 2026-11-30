@@ -25,9 +25,8 @@ begin
  res:=public.bgm_activate_membership_with_voucher_quote(a,'cash',null,'QA only',v.code,u,public.bgm_membership_voucher_quote(v,app));
  renewal_expiry:=public.bgm_add_voucher_months(app.expiry_date,2);
  if not exists(select 1 from public.bgm_members where id=m and membership_expiry=renewal_expiry) then raise exception 'renewal wrong expiry'; end if;
- -- Existing business-date trigger snapshots reimbursement ONLY for new applications;
- -- do not change the renewal accounting path as part of this promotion.
- if not exists(select 1 from public.bgm_membership_applications where id=a and discount_reimbursement_cents_snapshot is null and final_amount_cents=0 and voucher_extension_months_snapshot=2) then raise exception 'renewal accounting or extension incorrect'; end if;
+ -- Reimbursement snapshots apply equally to new and renewal activations.
+ if not exists(select 1 from public.bgm_membership_applications where id=a and discount_reimbursement_cents_snapshot=30000 and final_amount_cents=0 and voucher_extension_months_snapshot=2) then raise exception 'renewal accounting or extension incorrect'; end if;
  if (select successful_uses from public.bgm_discount_codes where id=v.id)<>2 then raise exception 'incorrect uses'; end if;
  if not exists(select 1 from public.bgm_member_card_credentials where member_id=m and barcode_value='QA-'||tag and status='active') then raise exception 'renewal card changed'; end if;
 end $test$;

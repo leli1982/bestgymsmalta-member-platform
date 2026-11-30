@@ -20,6 +20,7 @@ type Report = BarReconciliation & {
   vouchers: Voucher[];
   barItems: BarItem[];
   voucherReimbursementCents: number;
+  studentVoucherReviewCount?: number;
   barSalesCents: number;
   grossCents: number;
   expensesTotalCents: number;
@@ -96,8 +97,9 @@ function PrintableEndOfDay({ report }: { report: Report }) {
           {report.barItems.length ? <><table><tbody>{report.barItems.slice(0, 12).map((item, i) => <tr key={i}><td>{item.itemName.slice(0, 72)} × {item.quantity}</td><td>{formatBarEuro(item.lineTotalCents)}</td></tr>)}</tbody></table>{report.barItems.length > 12 && <p>+{report.barItems.length - 12} additional bar items: see digital report.</p>}</> : <p>None</p>}
         </section>
         <div>
-          <section><h2>Voucher reimbursements (included above)</h2>
+          <section><h2>Expected voucher reimbursements (included above)</h2>
             {report.vouchers.length ? <><table><tbody>{report.vouchers.slice(0, 8).map((item, i) => <tr key={i}><td>{item.voucherCode.slice(0, 72)} × {item.quantity}</td><td>{formatBarEuro(item.reimbursementTotalCents)}</td></tr>)}</tbody></table>{report.vouchers.length > 8 && <p>+{report.vouchers.length - 8} additional vouchers: see digital report.</p>}</> : <p>None</p>}
+            {!!report.studentVoucherReviewCount && <p>Eligibility review required: {report.studentVoucherReviewCount} historical Student Voucher use(s) outside current six-month student rules. Reimbursement not confirmed.</p>}
           </section>
           <section><h2>Expenses</h2>
             {report.expenses.length ? <><table><tbody>{report.expenses.slice(0, 12).map((item, i) => <tr key={item.id || i}><td>{item.description.slice(0, 72)}</td><td>{formatBarEuro(item.amountCents)}</td></tr>)}</tbody></table>{report.expenses.length > 12 && <p>+{report.expenses.length - 12} additional expenses: see digital report.</p>}</> : <p>None</p>}
@@ -133,6 +135,7 @@ function SubmittedReport({ report }: { report: Report }) {
         <p className="mt-4 border-t border-zinc-200 pt-3 text-right text-xl font-black">{formatBarEuro(report.barSalesCents)}</p>
       </section>
       <EndOfDayReconciliation {...report} />
+      {!!report.studentVoucherReviewCount && <p className="text-sm font-bold text-amber-700">{report.studentVoucherReviewCount} Student Voucher use(s) require eligibility review; expected reimbursement is not confirmed received.</p>}
       <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm"><h2 className="text-xl font-black">Expenses</h2><div className="mt-3 space-y-2">{report.expenses.length ? report.expenses.map((expense, index) => <div key={expense.id || index} className="flex justify-between gap-3 text-sm"><span>{expense.description}</span><strong>{formatBarEuro(expense.amountCents)}</strong></div>) : <p className="text-sm text-zinc-500">No expenses.</p>}</div></section>
       <section className="rounded-3xl bg-zinc-950 p-5 text-white"><div className="flex justify-between"><span>Gross</span><strong>{formatBarEuro(report.grossCents)}</strong></div><div className="mt-2 flex justify-between"><span>Expenses</span><strong>- {formatBarEuro(report.expensesTotalCents)}</strong></div><div className="mt-4 flex justify-between border-t border-zinc-700 pt-4 text-2xl font-black"><span>End of Day Total</span><span className="text-orange-400">{formatBarEuro(report.dailyTotalCents)}</span></div></section>
       </div>
@@ -245,7 +248,7 @@ export default function EndOfDayPage() {
         {(data.vouchers || []).length > 0 && (
           <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
             <h2 className="text-xl font-black">Voucher reimbursements</h2>
-            <p className="mt-1 text-xs font-semibold text-zinc-500">These reimbursements are already included in New Membership Card sales.</p>
+            <p className="mt-1 text-xs font-semibold text-zinc-500">Expected reimbursements are included in New Membership or Renewal Card figures; these are not confirmed card-terminal payments.</p>
             <div className="mt-4 space-y-2">{(data.vouchers || []).map((voucher) => <div key={voucher.voucherCode} className="flex justify-between gap-3 rounded-xl bg-zinc-50 p-3 text-sm"><span className="font-bold">{voucher.voucherCode} × {voucher.quantity}</span><strong>{formatBarEuro(voucher.reimbursementTotalCents)}</strong></div>)}</div>
           </section>
         )}

@@ -33,6 +33,7 @@ type ReportDetail = ReportRow & BarReconciliation & {
   memberships: MoneySplit;
   renewals: MoneySplit;
   voucherReimbursementCents: number;
+  studentVoucherReviewCount?: number;
   barSalesCents: number;
   grossCents: number;
   expensesTotalCents: number;
@@ -198,7 +199,7 @@ export default function EndOfDayAdminPage() {
                         <div className="grid gap-4 lg:grid-cols-2">
                           <SplitRows title="New Memberships" values={detail.memberships} />
                           <SplitRows title="Renewals" values={detail.renewals} />
-                          <div className="rounded-2xl bg-white p-4"><h3 className="font-black">Voucher reimbursements</h3><div className="mt-3 space-y-2">{detail.vouchers.length ? detail.vouchers.map((voucher) => <div key={voucher.id} className="flex justify-between gap-3 text-sm"><span>{voucher.voucherCode} × {voucher.quantity}</span><strong>{formatBarEuro(voucher.reimbursementTotalCents)}</strong></div>) : <p className="text-sm text-zinc-500">None.</p>}</div><p className="mt-3 border-t border-zinc-100 pt-3 text-right font-black">{formatBarEuro(detail.voucherReimbursementCents)}</p></div>
+                          <div className="rounded-2xl bg-white p-4"><h3 className="font-black">Expected voucher reimbursements</h3><p className="text-xs text-zinc-500">Included in Card figures; not confirmation of funds received.</p>{!!detail.studentVoucherReviewCount && <p className="mt-2 text-sm font-bold text-amber-700">{detail.studentVoucherReviewCount} Student Voucher use(s) outside current six-month student rules need eligibility review.</p>}<div className="mt-3 space-y-2">{detail.vouchers.length ? detail.vouchers.map((voucher) => <div key={voucher.id} className="flex justify-between gap-3 text-sm"><span>{voucher.voucherCode} × {voucher.quantity}</span><strong>{formatBarEuro(voucher.reimbursementTotalCents)}</strong></div>) : <p className="text-sm text-zinc-500">None.</p>}</div><p className="mt-3 border-t border-zinc-100 pt-3 text-right font-black">{formatBarEuro(detail.voucherReimbursementCents)}</p></div>
                           <div className="rounded-2xl bg-white p-4"><h3 className="font-black">Bar</h3><div className="mt-3 space-y-2">{detail.barItems.length ? detail.barItems.map((item) => <div key={item.id} className="flex justify-between gap-3 text-sm"><span>{item.itemName} × {item.quantity}</span><strong>{formatBarEuro(item.lineTotalCents)}</strong></div>) : <p className="text-sm text-zinc-500">No Bar sales.</p>}</div><p className="mt-3 border-t border-zinc-100 pt-3 text-right font-black">{formatBarEuro(detail.barSalesCents)}</p></div>
                           <EndOfDayReconciliation {...detail} />
                           <div className="rounded-2xl bg-white p-4"><h3 className="font-black">Expenses</h3><div className="mt-3 space-y-2">{detail.expenses.length ? detail.expenses.map((expense) => <div key={expense.id} className="flex justify-between gap-3 text-sm"><span>{expense.description}</span><strong>{formatBarEuro(expense.amountCents)}</strong></div>) : <p className="text-sm text-zinc-500">No expenses.</p>}</div><p className="mt-3 border-t border-zinc-100 pt-3 text-right font-black">{formatBarEuro(detail.expensesTotalCents)}</p></div>

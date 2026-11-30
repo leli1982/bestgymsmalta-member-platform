@@ -9,8 +9,8 @@ export default function EndOfDayReconciliation(props: Props) {
     ["Bar cash", props.barCashCents!], ["Bar card", props.barCardCents!],
     ["Declared Bar total", sums.declaredBar], ["Expected Bar total", props.barSalesCents],
     ["Bar difference (declared − expected)", sums.difference],
-    ["TOTAL CASH", sums.cash], ["TOTAL CARD (including voucher reimbursements)", sums.card],
-    ["TOTAL OTHER", sums.other], ["Total declared income (including reimbursements)", sums.total],
+    ["TOTAL CASH", sums.cash], ["TOTAL CARD (including expected voucher reimbursements)", sums.card],
+    ["TOTAL OTHER", sums.other], ["Total income (including expected reimbursements)", sums.total],
   ] as const;
   return <section className="rounded-2xl bg-zinc-50 p-4">
     <h3 className="font-black">Payment reconciliation</h3>
