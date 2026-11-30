@@ -330,7 +330,7 @@ export default function EndOfDayPage() {
 
         <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
           <label className="block text-sm font-black">Staff Name <span className="text-red-600">*</span>
-            <input aria-label="End of Day Staff Name" value={staffName} onChange={(event) => setStaffName(event.target.value)} maxLength={120} className="mt-2 block w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 text-base" placeholder="Enter your name" />
+            <input aria-label="End of Day Staff Name" value={staffName} onChange={(event) => setStaffName(event.target.value)} maxLength={120} className="mt-2 block w-full rounded-xl border border-zinc-300 !bg-white px-4 py-3 text-base !text-zinc-950 placeholder:!text-zinc-500 caret-zinc-950" placeholder="Enter your name" />
           </label>
           {error && <p role="alert" aria-live="assertive" className="mt-4 rounded-xl border-2 border-red-500 bg-red-50 p-3 text-sm font-black text-red-900">{error}</p>}
           <button type="button" onClick={() => void submit()} disabled={submitting}
