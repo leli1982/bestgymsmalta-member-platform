@@ -25,6 +25,9 @@ declare
   member_row public.bgm_members%rowtype;
   card_row public.bgm_member_card_credentials%rowtype;
   reserved_count bigint;
+  hold_barcode text;
+  original_card_id uuid;
+  original_expiry date;
   participant_count integer;
   approval_id uuid;
   voucher_terms jsonb;
@@ -136,6 +139,9 @@ begin
     if part.existing_member_id is not null then
       select * into member_row from public.bgm_members where id=part.existing_member_id for update;
       if not found then raise exception 'Existing renewal member was not found.'; end if;
+      if part.previous_expiry_date is not null and part.previous_expiry_date is distinct from member_row.membership_expiry then
+        raise exception 'Previous membership expiry has changed. Review the renewal again.';
+      end if;
       if member_row.date_of_birth is not null and part.date_of_birth is distinct from member_row.date_of_birth then
         raise exception 'Renewal date of birth differs from existing member record.';
       end if;
@@ -145,13 +151,14 @@ begin
       end if;
       if part.renewal_card_action not in ('keep','replace') or nullif(btrim(coalesce(part.renewal_scanned_barcode,'')),'') is null
         or part.renewal_card_verified_at is null then raise exception 'Renewal membership card must be scanned and verified.'; end if;
+      perform pg_advisory_xact_lock(hashtextextended('bgm-paid-card:'||lower(btrim(part.renewal_scanned_barcode)),0));
       select * into card_row from public.bgm_member_card_credentials where member_id=part.existing_member_id and status='active' for update;
       if part.renewal_card_action='keep' then
         if found then
           if card_row.barcode_value is distinct from part.renewal_scanned_barcode then
             raise exception 'Verified renewal card no longer matches the active member card.';
           end if;
-        elsif exists(select 1 from public.bgm_member_card_credentials where barcode_value=part.renewal_scanned_barcode) then
+        elsif exists(select 1 from public.bgm_member_card_credentials where lower(btrim(barcode_value))=lower(btrim(part.renewal_scanned_barcode))) then
           raise exception 'Verified renewal card is already registered to another credential.';
         end if;
       else
@@ -159,15 +166,29 @@ begin
           and barcode_value=part.renewal_scanned_barcode for update;
         if not found then raise exception 'Reserved renewal replacement card is required.'; end if;
       end if;
-      -- The final migration must additionally insert a unique pending renewal
-      -- hold under this member row lock, and record the original expiry/card.
+      if exists(select 1 from public.bgm_paid_membership_holds where existing_member_id=part.existing_member_id and released_at is null) then
+        raise exception 'This member already has a paid renewal awaiting signature.';
+      end if;
     else
-      if part.reserved_member_number is null then raise exception 'Reserved BGM membership number is required.'; end if;
+      if part.reserved_member_number is null then
+        -- A renewal can exceptionally include a new participant. Reserve the
+        -- same number the existing activation would otherwise allocate later.
+        update public.bgm_membership_application_members set reserved_member_number=public.bgm_next_member_number(), updated_at=clock_timestamp()
+          where id=part.id and reserved_member_number is null returning * into part;
+        if not found then raise exception 'Reserved BGM membership number is required.'; end if;
+        insert into public.bgm_audit_log(system_user_id,context_gym_id,action_key,entity_type,entity_id,after_data)
+          values(p_system_user_id,a.enrollment_gym_id,'membership.application.member_number_reserved','membership_application',a.id::text,
+          jsonb_build_object('participantId',part.id,'reservedMemberNumber',part.reserved_member_number));
+      end if;
       select * into card_row from public.bgm_member_card_credentials where application_member_id=part.id and status='reserved' for update;
       if not found then raise exception 'Reserved membership card is required.'; end if;
     end if;
-    -- The final migration must retain an exclusive pending credential hold
-    -- here, including previously unregistered legacy renewal barcodes.
+    -- Clear any obsolete pre-payment co-sign flag; paid-copy signatures
+    -- are recorded by the final signed activation transaction only.
+    if part.guardian_cosign_verified_at is not null then
+      update public.bgm_membership_application_members set guardian_cosign_verified_at=null,guardian_cosign_verified_by_system_user_id=null,updated_at=clock_timestamp()
+        where id=part.id;
+    end if;
   end loop;
 
   final_cents:=a.base_price_cents;
@@ -215,6 +236,20 @@ begin
     a.base_price_cents,discount_cents,final_cents,reimbursement_cents,v.id,v.code,v.percentage,voucher_terms,approval_id,extension_months,extension_days,
     a.application_kind,a.membership_type,a.duration_key,a.price_catalog_version_id,a.access_scope,a.access_gym_id,a.start_date,a.expiry_date,final_expiry)
   returning * into receipt;
+
+  for part in select * from public.bgm_membership_application_members where application_id=a.id order by participant_order loop
+    original_card_id:=null; original_expiry:=null;
+    if part.existing_member_id is not null then
+      select membership_expiry into original_expiry from public.bgm_members where id=part.existing_member_id;
+      select id into original_card_id from public.bgm_member_card_credentials where member_id=part.existing_member_id and status='active';
+      hold_barcode:=part.renewal_scanned_barcode;
+    else
+      select barcode_value into strict hold_barcode from public.bgm_member_card_credentials where application_member_id=part.id and status='reserved';
+    end if;
+    perform pg_advisory_xact_lock(hashtextextended('bgm-paid-card:'||lower(btrim(hold_barcode)),0));
+    insert into public.bgm_paid_membership_holds(receipt_id,participant_id,existing_member_id,barcode,existing_expiry,existing_active_card_id)
+      values(receipt.id,part.id,part.existing_member_id,hold_barcode,original_expiry,original_card_id);
+  end loop;
 
   update public.bgm_membership_applications set
     status='paid_pending_signature',payment_received_at=receipt.received_at,payment_business_date=receipt.business_date,
