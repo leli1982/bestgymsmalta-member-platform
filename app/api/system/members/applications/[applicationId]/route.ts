@@ -214,7 +214,7 @@ export async function GET(
       supabase
         .from("bgm_membership_application_members")
         .select(
-          "id, application_id, participant_order, previous_expiry_date, first_name, last_name, address_line_1, address_line_2, town, postcode, id_number, date_of_birth, phone, email, next_of_kin, official_photo_path, existing_member_id, matched_member_id, identity_match_state, duplicate_contact_warning, under_18_at_submission, guardian_name, guardian_id_number, guardian_relationship, guardian_phone, guardian_email, guardian_address, id_verified_at, student_eligibility_verified_at, guardian_present_verified_at, guardian_cosign_verified_at, renewal_card_action, renewal_scanned_barcode, renewal_card_verified_at"
+          "id, application_id, participant_order, updated_at, previous_expiry_date, first_name, last_name, address_line_1, address_line_2, town, postcode, id_number, date_of_birth, phone, email, next_of_kin, official_photo_path, existing_member_id, matched_member_id, identity_match_state, duplicate_contact_warning, under_18_at_submission, guardian_name, guardian_id_number, guardian_relationship, guardian_phone, guardian_email, guardian_address, id_verified_at, student_eligibility_verified_at, guardian_present_verified_at, guardian_cosign_verified_at, renewal_card_action, renewal_scanned_barcode, renewal_card_verified_at"
         )
         .eq("application_id", applicationId)
         .order("participant_order", { ascending: true }),
@@ -242,6 +242,14 @@ export async function GET(
     if (accessGymResult.error) throw accessGymResult.error;
     if (printConfirmedResult.error) throw printConfirmedResult.error;
 
+    const paidReceiptResult = application.status === "paid_pending_signature"
+      ? await supabase.from("bgm_membership_payment_receipts")
+        .select("id,received_at,payment_method,payment_other_text,collecting_staff_name,base_price_cents,discount_amount_cents,final_amount_cents,voucher_code,reimbursement_cents,extension_months,extension_days,expires_on,printed_at,signed_at")
+        .eq("application_id", applicationId).maybeSingle()
+      : { data: null, error: null };
+    if (paidReceiptResult.error) throw paidReceiptResult.error;
+    if (application.status === "paid_pending_signature" && !paidReceiptResult.data) throw new Error("Paid application receipt missing.");
+    const receipt = paidReceiptResult.data;
     const accessScope = normalizedAccessScope(application.access_scope);
     const enrollmentGymName = gymResult.data?.name || application.enrollment_gym_id;
     const accessGymName = accessScope === "single_gym"
@@ -323,6 +331,8 @@ export async function GET(
         accessGymName: accessScope === "single_gym" ? accessGymName : null,
         submittedAt: application.submitted_at,
         paymentReceivedAt: application.payment_received_at,
+        updatedAt: application.updated_at,
+        paymentReceipt: receipt ? { id:receipt.id,receivedAt:receipt.received_at,paymentMethod:receipt.payment_method,paymentOtherText:receipt.payment_other_text,staffName:receipt.collecting_staff_name,basePriceCents:receipt.base_price_cents,discountAmountCents:receipt.discount_amount_cents,finalAmountCents:receipt.final_amount_cents,voucherCode:receipt.voucher_code,reimbursementCents:receipt.reimbursement_cents,extensionMonths:receipt.extension_months,extensionDays:receipt.extension_days,expiryDate:receipt.expires_on,printedAt:receipt.printed_at,signedAt:receipt.signed_at } : null,
         activatedAt: application.activated_at,
         basePriceCents: application.base_price_cents,
         currency: application.currency || "EUR",
@@ -357,6 +367,7 @@ export async function GET(
           return {
             id: participant.id,
             participantOrder: participant.participant_order,
+            updatedAt: participant.updated_at,
             existingMemberId: participant.existing_member_id || null,
             matchedMemberId: participant.matched_member_id || null,
             identityMatchState: participant.identity_match_state || "clear",

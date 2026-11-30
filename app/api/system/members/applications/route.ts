@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
       .select(
         "id, application_reference, application_kind, application_source, reviewed_by_system_user_id, membership_type, enrollment_gym_id, status, submitted_at, created_at"
       )
-      .in("status", ["submitted", "awaiting_payment"])
+       .in("status", ["submitted", "awaiting_payment", "paid_pending_signature"])
       .order("created_at", { ascending: false });
 
     if (!auth.context.isSuperAdmin) {

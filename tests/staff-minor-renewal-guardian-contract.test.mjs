@@ -33,11 +33,19 @@ test("server uses permanent existing-member DOB and stores new immutable guardia
   assert.match(submit, /submitted_on_malta: submittedOnMalta/);
 });
 
-test("staff prints before verifying guardian presence and signed A4; payment remains blocked", () => {
+test("online payment requires guardian presence, then signed paid A4 before activation; offline retains its old checks", () => {
   assert.match(print, /pendingGuardianConsentGap/);
-  assert.match(review, /participant\.under18AtSubmission && application\.printConfirmedAt/);
+  assert.match(review, /participant\.under18AtSubmission && \(!legacyOffline \|\| application\.printConfirmedAt\)/);
   assert.match(review, /guardianSignoffReady/);
-  assert.match(review, /disabled=\{!allReady \|\| !guardianSignoffReady \|\| !application\.printConfirmedAt/);
+  assert.match(review, /legacyOffline \? !guardianSignoffReady \|\| !application\.printConfirmedAt : !guardianPaymentReady/);
+  assert.match(review, /!required\.every\(id=>guardianSignedIds\.includes\(id\)\)/);
+  const payment = read("app/api/system/members/applications/[applicationId]/payment/route.ts");
+  assert.match(payment, /p\.under_18_at_submission && !p\.guardian_present_verified_at/);
+  assert.match(payment, /pendingGuardianConsentGap\(app\.submitted_at,app\.declaration_snapshot,participants\)/);
+  assert.match(payment, /p_guardian_signed_participant_ids: body\.guardianSignedParticipantIds/);
+  const signed = read("docs/payment-flow/04-signed-activation-draft.sql");
+  assert.match(signed, /v_required_guardians is distinct from v_confirmed_guardians/);
+  assert.match(signed, /guardian_cosign_verified_at=r\.signed_at/);
   assert.match(submit, /pendingGuardianConsentGap\([\s\S]*guardianParticipants,[\s\S]*true,/);
   assert.match(policy, /guardian_present_verified_at/);
   assert.match(policy, /guardian_cosign_verified_at/);

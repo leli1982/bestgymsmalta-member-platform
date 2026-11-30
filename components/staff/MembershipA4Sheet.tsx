@@ -71,6 +71,8 @@ export type PrintableApplication = {
   voucherExtensionDays?: number;
   discountAmountCents: number | null;
   finalAmountCents: number | null;
+  paymentReceiptId?: string | null;
+  paidPrintConfirmedAt?: string | null;
   paymentMethod: string | null;
   paymentOtherText: string | null;
   paymentStaffName: string | null;
@@ -336,7 +338,7 @@ export default function MembershipA4Sheet({
             <Info label="Application" value={legacyCopy ? "Legacy record" : application.kind === "renewal" ? "Renewal" : "New membership"} />
             {application.kind === "renewal"
               ? <Info label="Previous Exp Date" value={formatEuropeanDate(participant.previousExpiryDate || "")} />
-              : <Info label="Status" value={application.status} />}
+              : <Info label="Status" value={application.status === "paid_pending_signature" ? "Paid — awaiting signature" : application.status} />}
           </div>
         </section>
 

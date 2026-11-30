@@ -83,7 +83,14 @@ test("review modal separates online review from the approved completion actions"
   assert.match(modal, /PAYMENT RECEIVED/);
   assert.match(modal, /PRINT MEMBERSHIP/);
   assert.match(modal, /printConfirmedAt/);
-  assert.doesNotMatch(modal, /ACTIVATE MEMBER/);
+  assert.match(modal, /PAYMENT RECEIVED & PRINT/);
+  assert.match(modal, /PAID — AWAITING SIGNATURE/);
+  assert.match(modal, /SIGN CONFIRMED & ACTIVATE MEMBERSHIP/);
+  assert.match(modal, /!receipt\?\.printedAt \|\| !signedFormConfirmed/);
+  assert.match(modal, /action:"activate_signed",receiptId:receipt\.id/);
+  assert.match(modal, /action: "record_payment"/);
+  assert.match(queue, /PAID — AWAITING SIGNATURE/);
+  assert.doesNotMatch(modal, /["']ACTIVATE MEMBER["']/);
 });
 
 test("public tablet submissions immediately notify the queue and applicant photos load inside the review popup", () => {

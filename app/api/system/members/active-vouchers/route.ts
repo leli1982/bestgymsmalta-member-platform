@@ -7,6 +7,7 @@ import { requireSystemPermission } from "@/lib/systemAuth";
 export const dynamic = "force-dynamic";
 
 type VoucherRow = VoucherPromotion & {
+  id: string;
   code: string;
   percentage: number;
   requires_verification: boolean;
@@ -17,11 +18,11 @@ type VoucherRow = VoucherPromotion & {
   successful_uses: number;
 };
 
-function voucherAvailableToday(voucher: VoucherRow, today: string): boolean {
+function voucherAvailableToday(voucher: VoucherRow, today: string, reservedUses = 0): boolean {
   return voucher.active === true &&
     (!voucher.valid_from || voucher.valid_from <= today) &&
     (!voucher.valid_until || voucher.valid_until >= today) &&
-    (voucher.max_uses === null || voucher.successful_uses < voucher.max_uses);
+    (voucher.max_uses === null || voucher.successful_uses + reservedUses < voucher.max_uses);
 }
 
 // Read-only options. Existing discount preview and paid activation retain
@@ -43,15 +44,18 @@ export async function GET(request: NextRequest) {
     }
     const result = await supabase
       .from("bgm_discount_codes")
-      .select("code, percentage, requires_verification, active, valid_from, valid_until, max_uses, successful_uses, extension_months, extension_days, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_days, bonus_valid_from, bonus_valid_until")
+      .select("id, code, percentage, requires_verification, active, valid_from, valid_until, max_uses, successful_uses, extension_months, extension_days, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_days, bonus_valid_from, bonus_valid_until")
       .eq("active", true)
       .order("code", { ascending: true });
 
     if (result.error) throw result.error;
 
+    const reservations = await supabase.from("bgm_pending_voucher_reservations").select("voucher_id,reserved_uses");
+    if (reservations.error) throw reservations.error;
+    const reservedByVoucher = new Map((reservations.data || []).map(row=>[String(row.voucher_id),Number(row.reserved_uses)]));
     const today = todayMaltaDate();
     const vouchers = ((result.data || []) as VoucherRow[])
-      .filter((voucher) => voucherAvailableToday(voucher, today))
+      .filter((voucher) => voucherAvailableToday(voucher, today, reservedByVoucher.get(voucher.id) || 0))
       .filter((voucher) => application ? isVoucherEligible(voucher, application) : !hasAdvancedVoucherTerms(voucher))
       .map((voucher) => ({ code: voucher.code, percentage: voucher.percentage, requiresVerification: voucher.requires_verification, extensionMonths: application?.duration_key === "1_session" ? 0 : effectiveVoucherExtension(voucher, today), extensionDays: application?.duration_key === "1_session" ? 0 : effectiveVoucherDays(voucher, today) }));
 
