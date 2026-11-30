@@ -47,6 +47,11 @@ let cardAssigned = false;
 let idVerified = false;
 let reviewed = false;
 let printConfirmed = false;
+let paid = false;
+let paymentCalls = 0;
+const receivedAt = '2026-09-15T12:00:00.000Z';
+const receiptId = 'receipt-browser';
+const revision = '2026-09-15T11:00:00.000Z';
 let activated = false;
 let voucherApproved = false;
 const applicationId = "app-browser";
@@ -59,7 +64,7 @@ function queueApplication() {
     kind: "new",
     source: "tablet",
     reviewedBySystemUserId: reviewed ? user.id : null,
-    status: "submitted",
+    status: activated ? "activated" : paid ? "paid_pending_signature" : "submitted",
     membershipType: "single",
     enrollmentGymId: "bgm-browser-gym",
     enrollmentGymName: "Browser Gym",
@@ -86,7 +91,7 @@ function applicationDetail() {
     source: "tablet",
     reviewedBySystemUserId: reviewed ? user.id : null,
     printConfirmedAt: printConfirmed ? "2026-09-15T12:00:00.000Z" : null,
-    status: "submitted",
+    status: activated ? "activated" : paid ? "paid_pending_signature" : "submitted",
     membershipType: "single",
     durationKey: "1_month",
     startDate: "2026-09-15",
@@ -94,8 +99,10 @@ function applicationDetail() {
     enrollmentGymId: "bgm-browser-gym",
     enrollmentGymName: "Browser Gym",
     submittedAt: "2026-09-15T11:00:00.000Z",
-    paymentReceivedAt: null,
-    activatedAt: null,
+    paymentReceivedAt: paid ? receivedAt : null,
+    updatedAt: revision,
+    activatedAt: activated ? receivedAt : null,
+    paymentReceipt: paid ? {id:receiptId,receivedAt,paymentMethod:"cash",paymentOtherText:null,staffName:"Browser Staff",basePriceCents:3000,discountAmountCents:300,finalAmountCents:2700,voucherCode:"SAVE10",reimbursementCents:0,extensionMonths:0,extensionDays:0,expiryDate:"2026-10-15",printedAt:printConfirmed?receivedAt:null,signedAt:activated?receivedAt:null} : null,
     basePriceCents: 3000,
     currency: "EUR",
     priceCatalogVersionId: "catalog-browser",
@@ -109,6 +116,7 @@ function applicationDetail() {
       {
         id: participantId,
         participantOrder: 1,
+        updatedAt: revision,
         existingMemberId: null,
         matchedMemberId: null,
         identityMatchState: "clear",
@@ -182,6 +190,7 @@ try {
 
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+  await context.addInitScript(() => { window.print = () => {}; });
   await context.route(`**/api/system/members/applications/${applicationId}/reserve-numbers`, (route) => {
     assert.equal(route.request().method(), "POST");
     return route.fulfill({ json: { ok: true, reserved: { newReservations: 0 } } });
@@ -189,9 +198,7 @@ try {
 
   await context.route(`**/api/system/members/applications/${applicationId}/print`, (route) => {
     if (route.request().method() === "POST") {
-      assert.deepEqual(route.request().postDataJSON(), { action: "confirm_print" });
-      printConfirmed = true;
-      return route.fulfill({ json: { ok: true, confirmedAt: "2026-09-15T12:00:00.000Z" } });
+      throw new Error("Online paid print must use receipt-specific confirmation");
     }
     assert.equal(route.request().method(), "GET");
     const detail = applicationDetail();
@@ -202,12 +209,14 @@ try {
           applicationReference: detail.reference,
           applicationStaffName: "Browser Staff",
           activationStaffName: null,
-          paymentMethod: null,
-          paymentStaffName: null,
-          discountCode: null,
-          discountPercentage: null,
-          discountAmountCents: null,
-          finalAmountCents: detail.basePriceCents,
+          paymentReceiptId: paid ? receiptId : null,
+          paidPrintConfirmedAt: printConfirmed ? receivedAt : null,
+          paymentMethod: paid ? "cash" : null,
+          paymentStaffName: paid ? "Browser Staff" : null,
+          discountCode: paid ? "SAVE10" : null,
+          discountPercentage: paid ? 10 : null,
+          discountAmountCents: paid ? 300 : null,
+          finalAmountCents: paid ? 2700 : detail.basePriceCents,
           participants: detail.participants.map((participant) => ({
             ...participant,
             memberId: null,
@@ -379,21 +388,45 @@ try {
         approvalStatus: "pending",
         currency: "EUR",
         priceCatalogVersionId: "catalog-browser",
+        voucherQuote: { testQuote: true },
       },
     });
   });
 
-  await page.route("**/api/system/members/enroll", (route) => {
+  await page.route("**/api/system/members/enroll", () => { throw new Error("Online workflow must not call legacy activation"); });
+  await context.route(`**/api/system/members/applications/${applicationId}/payment`, (route) => {
     assert.equal(route.request().method(), "POST");
     const payload = route.request().postDataJSON();
-    assert.equal(payload.action, "activate");
-    assert.equal(payload.applicationId, applicationId);
-    assert.equal(payload.paymentMethod, "cash");
-    assert.equal(payload.paymentOtherText, "");
-    assert.equal(payload.staffName, "Browser Staff");
-    assert.equal(payload.discountCode, "SAVE10");
-    activated = true;
-    return route.fulfill({ json: { ok: true, activation: { applicationId } } });
+    if (payload.action === "record_payment") {
+      assert.equal(paid, false);
+      assert.equal(activated, false);
+      assert.equal(voucherApproved,true);
+      assert.equal(payload.paymentMethod,"cash");
+      assert.equal(payload.staffName,"Browser Staff");
+      assert.equal(payload.discountCode,"SAVE10");
+      assert.equal(payload.expectedFinalAmountCents,2700);
+      assert.equal(payload.expectedUpdatedAt,revision);
+      assert.deepEqual(payload.expectedParticipants,[{id:participantId,updatedAt:revision,reservedBarcode:"CARD-12345",currentBarcode:null}]);
+      assert.deepEqual(payload.voucherQuote,{testQuote:true});
+      paymentCalls++;
+      paid=true;
+      return route.fulfill({json:{ok:true,result:{receiptId,status:"paid_pending_signature",paymentReceivedAt:receivedAt,expiryDate:"2026-10-15"}}});
+    }
+    assert.equal(paid,true);
+    assert.equal(payload.receiptId,receiptId);
+    if(payload.action==="confirm_paid_print"){
+      assert.equal(activated,false);
+      printConfirmed=true;
+      return route.fulfill({json:{ok:true,result:{receiptId,confirmedAt:receivedAt}}});
+    }
+    assert.equal(payload.action,"activate_signed");
+    assert.equal(printConfirmed,true);
+    assert.equal(payload.signedFormConfirmed,true);
+    assert.equal(payload.staffName,"Browser Staff");
+    assert.deepEqual(payload.guardianSignedParticipantIds,[]);
+    assert.equal(paymentCalls,1);
+    activated=true;
+    return route.fulfill({json:{ok:true,result:{receiptId,applicationId,expiryDate:"2026-10-15"}}});
   });
 
   await page.goto(origin + "/staff");
@@ -463,7 +496,7 @@ try {
   await waitVisible(page.getByRole("heading", { name: "Complete membership", exact: true }));
   await waitVisible(page.getByRole("button", { name: "SCAN CARD", exact: true }));
   assert.equal(await page.getByRole("button", { name: "PAYMENT RECEIVED", exact: true }).isDisabled(), true);
-  assert.equal(await page.getByRole("button", { name: "PRINT MEMBERSHIP", exact: true }).isDisabled(), true);
+  assert.equal(await page.getByRole("button", { name: "PRINT MEMBERSHIP", exact: true }).count(), 0);
 
   await page.getByRole("button", { name: "SCAN CARD", exact: true }).click();
   await waitVisible(page.getByPlaceholder("Scanner input", { exact: true }));
@@ -472,36 +505,8 @@ try {
   await page.getByPlaceholder("Enter card barcode manually").fill("CARD-12345");
   await page.getByRole("button", { name: "Confirm card", exact: true }).click();
   await page.getByText("CARD ASSIGNED ✓", { exact: true }).waitFor({ state: "visible", timeout: 15000 });
-  assert.equal(await page.getByRole("button", { name: "PAYMENT RECEIVED", exact: true }).isDisabled(), true);
-  assert.equal(await page.getByRole("button", { name: "PRINT MEMBERSHIP", exact: true }).isEnabled(), true);
-
-  const popupEvent = page.waitForEvent("popup");
-  await page.getByRole("button", { name: "PRINT MEMBERSHIP", exact: true }).click();
-  const popup = await popupEvent;
-  popup.on("pageerror", (error) => pageErrors.push(error.message));
-  await waitVisible(popup.getByRole("button", { name: "Print Membership", exact: true }));
-  // The real print dialogue is platform-owned; verify both explicit UI steps.
-  await popup.evaluate(() => { window.print = () => {}; });
-  await popup.getByRole("button", { name: "Print Membership", exact: true }).click();
-  await waitVisible(popup.getByRole("button", { name: "CONFIRM PRINTED", exact: true }));
-  await popup.getByRole("button", { name: "CONFIRM PRINTED", exact: true }).click();
-  await waitVisible(popup.getByRole("button", { name: "Return to Staff Flow", exact: true }));
-  try {
-    await popup.getByRole("button", { name: "Return to Staff Flow", exact: true }).click();
-  } catch (error) {
-    // Returning to Staff Flow intentionally closes the print popup. On slower
-    // CI runners Playwright can observe the window closing during the click
-    // and report Target page/context/browser has been closed. Treat that
-    // specific close race as success; any other click error must still fail.
-    if (!popup.isClosed() && !String(error).includes("Target page, context or browser has been closed")) {
-      throw error;
-    }
-  }
-  await page.bringToFront();
-  await page.waitForFunction(() => [...document.querySelectorAll("button")].some(
-    (button) => button.textContent?.includes("PAYMENT RECEIVED") && !button.disabled
-  ), { timeout: 15000 });
-
+  assert.equal(await page.getByRole("button", { name: "PAYMENT RECEIVED", exact: true }).isEnabled(), true);
+  assert.equal(await page.getByRole("button", { name: "PRINT MEMBERSHIP", exact: true }).count(), 0);
   await page.getByRole("button", { name: "PAYMENT RECEIVED", exact: true }).click();
   await waitVisible(page.getByText("Base Price", { exact: true }));
   await waitVisible(page.getByText("Saved application price confirmed.", { exact: true }));
@@ -538,16 +543,39 @@ try {
   await page.getByRole("button", { name: "Apply code", exact: true }).click();
   await waitVisible(page.getByText("10% · -€3.00", { exact: true }));
   await waitVisible(page.getByText(/Awaiting Super Admin approval/));
-  assert.equal(await page.getByRole("button", {name:"PAYMENT RECEIVED — ACTIVATE",exact:true}).isDisabled(),true,
+  assert.equal(await page.getByRole("button", {name:"PAYMENT RECEIVED & PRINT",exact:true}).isDisabled(),true,
     "Staff must not activate a voucher pending Super Admin approval");
   voucherApproved = true;
   await page.getByText(/Super Admin approved this voucher/).waitFor({state:"visible",timeout:16000});
-  assert.equal(await page.getByRole("button", {name:"PAYMENT RECEIVED — ACTIVATE",exact:true}).isDisabled(),true,
+  assert.equal(await page.getByRole("button", {name:"PAYMENT RECEIVED & PRINT",exact:true}).isDisabled(),true,
     "Normal payment fields are still required after approval");
   await page.getByLabel("Cash").check();
   await waitVisible(page.getByPlaceholder("Payment Staff Name"));
   await page.getByPlaceholder("Payment Staff Name").fill("Browser Staff");
-  await page.getByRole("button", { name: "PAYMENT RECEIVED — ACTIVATE", exact: true }).click();
+  const popupEvent = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "PAYMENT RECEIVED & PRINT", exact: true }).click();
+  const popup = await popupEvent;
+  popup.on("pageerror",error=>pageErrors.push(error.message));
+  await waitVisible(page.getByRole("heading",{name:"PAID — AWAITING SIGNATURE",exact:true}));
+  assert.equal(paymentCalls,1);
+  assert.equal(activated,false);
+  assert.equal(await page.getByRole("button",{name:"SIGN CONFIRMED & ACTIVATE MEMBERSHIP",exact:true}).count(),0);
+  await waitVisible(popup.getByRole("button",{name:"CONFIRM PRINTED",exact:true}));
+  await popup.getByRole("button",{name:"CONFIRM PRINTED",exact:true}).click();
+  await waitVisible(popup.getByRole("button",{name:"Return to Staff Flow",exact:true}));
+  await popup.close();
+  await page.bringToFront();
+  await page.getByRole("button",{name:"Refresh payment status",exact:true}).click();
+  await waitVisible(page.getByRole("button",{name:"SIGN CONFIRMED & ACTIVATE MEMBERSHIP",exact:true}));
+  assert.equal(await page.getByRole("button",{name:"SIGN CONFIRMED & ACTIVATE MEMBERSHIP",exact:true}).isDisabled(),true);
+  // Close the dialog and reopen the same paid application: never collect again.
+  await page.getByRole("button",{name:"Close review",exact:true}).click();
+  await page.getByText("Browser Queue Member",{exact:true}).click();
+  await waitVisible(page.getByRole("heading",{name:"PAID — AWAITING SIGNATURE",exact:true}));
+  assert.equal(await page.getByRole("button",{name:"PAYMENT RECEIVED",exact:true}).count(),0);
+  await page.getByLabel("I confirm the paid form has been signed by the member(s) and staff.").check();
+  await page.getByPlaceholder("Activation Staff Name").fill("Browser Staff");
+  await page.getByRole("button",{name:"SIGN CONFIRMED & ACTIVATE MEMBERSHIP",exact:true}).click();
   await waitVisible(page.getByRole("heading", { name: "MEMBERSHIP ACTIVE", exact: true }));
   await page.screenshot({ path: artifacts + "/success-1024.png", fullPage: true });
 
@@ -557,7 +585,7 @@ try {
   }
   assert.equal(await page.getByText("0 WAITING", { exact: true }).count() >= 1, true, "activated application must leave the waiting queue");
   assert.deepEqual(pageErrors, [], "staff dashboard must not raise browser errors");
-  console.log("PASS staff dashboard browse → review → card → payment activation workflow");
+  console.log("PASS staff dashboard review → card → payment → print → recover → sign → activate");
 } catch (error) {
   if (page) {
     await page.screenshot({ path: artifacts + "/failure.png", fullPage: true }).catch(() => {});
