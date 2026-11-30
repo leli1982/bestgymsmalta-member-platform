@@ -12,7 +12,7 @@ create table public.bgm_paid_membership_holds (
   id uuid primary key default gen_random_uuid(),
   receipt_id uuid not null references public.bgm_membership_payment_receipts(id) on delete restrict,
   participant_id uuid not null references public.bgm_membership_application_members(id) on delete restrict,
-  existing_member_id uuid references public.bgm_members(id) on delete restrict,
+  existing_member_id uuid, -- historical identifier; pending guard protects deletion
   barcode text not null check (btrim(barcode)<>''),
   existing_expiry date,
   existing_active_card_id uuid,
@@ -41,7 +41,7 @@ begin
   if new.successful_uses > old.successful_uses or new.max_uses is distinct from old.max_uses then
     select count(*) into reservations from public.bgm_membership_payment_receipts
       where voucher_id=new.id and activated_at is null;
-    if new.successful_uses::bigint+reservations>new.max_uses then
+    if reservations>0 and new.successful_uses::bigint+reservations>new.max_uses then
       raise exception 'Discount code capacity is reserved by paid memberships.';
     end if;
   end if;
@@ -168,11 +168,9 @@ begin
     where h.existing_member_id=old.id and h.released_at is null and r.signed_at is null) then
     if tg_op='DELETE' then raise exception 'Member has a paid renewal awaiting signature.'; end if;
     if row(new.membership_expiry,new.membership_period,new.enrollment_date,new.enrollment_gym_id,
-      new.date_of_birth,new.member_number,new.access_scope,new.access_gym_id,
-      new.pending_access_scope,new.pending_access_gym_id,new.pending_access_effective_date)
+      new.date_of_birth,new.member_number)
       is distinct from row(old.membership_expiry,old.membership_period,old.enrollment_date,old.enrollment_gym_id,
-      old.date_of_birth,old.member_number,old.access_scope,old.access_gym_id,
-      old.pending_access_scope,old.pending_access_gym_id,old.pending_access_effective_date) then
+      old.date_of_birth,old.member_number) then
       raise exception 'Member has a paid renewal awaiting signature.';
     end if;
   end if;
@@ -217,6 +215,6 @@ $$;
 create trigger bgm_guard_paid_membership_card before insert or update or delete on public.bgm_member_card_credentials
 for each row execute function public.bgm_guard_paid_membership_card();
 
--- The final payment RPC must populate holds in the same transaction before
--- changing application status; the final activation must verify/release them.
+-- The payment RPC populates holds before changing application status;
+-- the signed activation verifies and releases them atomically.
 -- Review performance and lock ordering in TEST before enabling any new route.
