@@ -108,3 +108,14 @@ test("print screen offers a safe reprint after the first print and after confirm
   assert.match(browser, /reprinting must not confirm paper was printed/);
   assert.match(browser, /reprint does not record duplicate confirmations/);
 });
+
+
+test("all successful activations offer a final payment print independently of free-month vouchers", () => {
+  const review = read("components/staff/StaffMembershipReviewModal.tsx");
+  const confirmation = review.slice(review.indexOf("  if (activeConfirmation) {"), review.indexOf("  return (\n    <div", review.indexOf("  if (activeConfirmation) {")));
+  assert.match(confirmation, /Boolean\(activeConfirmation\.extensionMonths\)[\s\S]*?\)\}\s*<p[\s\S]*?PRINT FINAL MEMBERSHIP FORM/);
+  assert.match(confirmation, /window\.open\([\s\S]*?\/print/);
+  assert.match(review, /Print and confirm the membership form before taking payment/);
+  assert.match(sheet, /Activated copy — payment recorded/);
+  assert.match(sheet, /Signing copy — payment pending/);
+});

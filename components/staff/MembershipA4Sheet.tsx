@@ -287,7 +287,7 @@ export default function MembershipA4Sheet({
           <div>
             <div className="bgm-print-brand">BestGymsMalta</div>
             <div className="bgm-print-title">Membership Application</div>
-            <div className="bgm-print-subtle">Final reviewed member record</div>
+            <div className="bgm-print-subtle">{application.activatedAt ? "Activated copy — payment recorded" : "Signing copy — payment pending"}</div>
           </div>
           <div className="bgm-print-ref">
             <div className="bgm-print-label">Application reference</div>

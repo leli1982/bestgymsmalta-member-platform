@@ -798,10 +798,15 @@ export default function StaffMembershipReviewModal({
           {Boolean(activeConfirmation.extensionMonths) && (
             <div className="mt-4 rounded-xl bg-emerald-50 p-4 text-sm font-bold text-emerald-900">
               +{activeConfirmation.extensionMonths} free months · New expiry: {formatEuropeanDate(activeConfirmation.expiryDate || "")}
-              <button type="button" onClick={() => window.open(`/staff/applications/${encodeURIComponent(applicationId)}/print`, "_blank", "noopener,noreferrer")} className="mt-3 block w-full rounded-lg border border-emerald-300 bg-white px-3 py-2">Print updated membership form</button>
             </div>
           )}
-          <button type="button" onClick={onClose} className="mt-4 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 font-black text-zinc-800">FINISH</button>
+          <p className="mt-4 text-sm font-semibold text-zinc-700">
+            Print the activated copy with the recorded payment details. Retain the original signed agreement for filing.
+          </p>
+          <button type="button" onClick={() => window.open(`/staff/applications/${encodeURIComponent(applicationId)}/print`, "_blank", "noopener,noreferrer")} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 font-black text-white">
+            <Printer className="h-5 w-5" /> PRINT FINAL MEMBERSHIP FORM
+          </button>
+          <button type="button" onClick={onClose} className="mt-3 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 font-black text-zinc-800">FINISH</button>
         </div>
       </div>
     );
