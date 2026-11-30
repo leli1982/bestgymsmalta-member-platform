@@ -10,7 +10,7 @@ create table public.bgm_membership_payment_receipts (
   application_id uuid not null unique
     references public.bgm_membership_applications(id) on delete restrict,
   collecting_gym_id text not null references public.bgm_gyms(id) on delete restrict,
-  collected_by_system_user_id uuid not null references public.bgm_system_users(id) on delete restrict,
+  collected_by_system_user_id uuid not null, -- immutable historical actor identifier
   collecting_staff_name text not null check (length(btrim(collecting_staff_name)) between 1 and 120),
   received_at timestamptz not null,
   business_date date not null,
@@ -40,9 +40,9 @@ create table public.bgm_membership_payment_receipts (
   -- Receipt terms are immutable. These three milestones are written only by
   -- restricted RPCs. Signing and activation must occur in the same transaction.
   printed_at timestamptz,
-  printed_by_system_user_id uuid references public.bgm_system_users(id) on delete restrict,
+  printed_by_system_user_id uuid,
   signed_at timestamptz,
-  signed_by_system_user_id uuid references public.bgm_system_users(id) on delete restrict,
+  signed_by_system_user_id uuid,
   activated_at timestamptz,
   check (business_date = (received_at at time zone 'Europe/Malta')::date),
   check (base_price_cents = discount_amount_cents::bigint + final_amount_cents),
