@@ -107,7 +107,7 @@ begin
       or new.discount_code_id is distinct from r.voucher_id
       or new.discount_code_snapshot is distinct from r.voucher_code
       or new.discount_percentage_snapshot is distinct from r.voucher_percentage
-      or new.voucher_terms_snapshot is distinct from r.voucher_terms
+      or new.voucher_terms_snapshot is distinct from (case when r.voucher_terms ? 'extensionMonths' then r.voucher_terms else null end)
       or new.voucher_extension_months_snapshot is distinct from r.extension_months
       or new.voucher_extension_days_snapshot is distinct from r.extension_days
       or new.start_date is distinct from r.starts_on
