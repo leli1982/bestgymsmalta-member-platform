@@ -7,9 +7,10 @@ import MembershipA4Sheet, {
 } from "@/components/staff/MembershipA4Sheet";
 
 export default function StaffApplicationPrint({
-  applicationId,
+  applicationId, autoPrint = false,
 }: {
   applicationId: string;
+  autoPrint?: boolean;
 }) {
   const [application, setApplication] = useState<PrintableApplication | null>(null);
   const [error, setError] = useState("");
@@ -18,6 +19,7 @@ export default function StaffApplicationPrint({
   const [printConfirmed, setPrintConfirmed] = useState(false);
   const [printFit, setPrintFit] = useState<"checking" | "fits" | "overflow">("checking");
   const printRootRef = useRef<HTMLElement>(null);
+  const automaticPrintAttempted = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,7 +50,7 @@ export default function StaffApplicationPrint({
           )) {
         throw new Error("A BGM member number is missing. Do not print this form.");
       }
-      if (!cancelled) setApplication(data.application);
+      if (!cancelled) { setApplication(data.application); if(data.application?.paidPrintConfirmedAt) setPrintConfirmed(true); }
     })()
       .catch((requestError) => {
         if (!cancelled) {
@@ -116,18 +118,27 @@ export default function StaffApplicationPrint({
     return () => document.body.classList.remove("bgm-print-blocked");
   }, [printFit]);
 
+  useEffect(() => {
+    if (!autoPrint || automaticPrintAttempted.current || application?.status !== "paid_pending_signature" || !application.paymentReceiptId || printFit !== "fits") return;
+    automaticPrintAttempted.current=true;
+    setPrintDialogOpened(true);
+    window.print();
+  },[autoPrint,application,printFit]);
+
   async function confirmPrinted() {
     if (printFit !== "fits" || !printDialogOpened) return;
     setConfirmingPrint(true);
     setError("");
     try {
+      const paid = application?.status === "paid_pending_signature";
+      if (paid && !application?.paymentReceiptId) throw new Error("Paid receipt is missing. Do not confirm printing.");
       const response = await fetch(
-        `/api/system/members/applications/${encodeURIComponent(applicationId)}/print`,
+        `/api/system/members/applications/${encodeURIComponent(applicationId)}/${paid ? "payment" : "print"}`,
         {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "confirm_print" }),
+          body: JSON.stringify(paid ? {action:"confirm_paid_print",receiptId:application!.paymentReceiptId} : { action: "confirm_print" }),
         }
       );
       const data = await response.json().catch(() => ({}));
@@ -172,6 +183,7 @@ export default function StaffApplicationPrint({
   }
 
   const activatedCopy = Boolean(application.activatedAt);
+  const paidCopy = application.status === "paid_pending_signature";
 
   return (
     <main ref={printRootRef} className="print-root bg-zinc-100 py-6 text-zinc-950 print:bg-white print:py-0">
@@ -206,10 +218,10 @@ export default function StaffApplicationPrint({
               setPrintDialogOpened(true);
               window.print();
             }}
-            disabled={(!activatedCopy && printConfirmed) || printFit !== "fits"}
+            disabled={(!paidCopy && !activatedCopy && printConfirmed) || printFit !== "fits"}
             className="inline-flex items-center gap-2 rounded-xl bg-zinc-950 px-5 py-3 text-sm font-black text-white disabled:opacity-40"
           >
-            <Printer className="h-4 w-4" /> {activatedCopy ? "Print Membership (Activated Copy)" : printConfirmed ? "Printed" : "Print Membership"}
+            <Printer className="h-4 w-4" /> {activatedCopy ? "Print Membership (Activated Copy)" : paidCopy ? (printConfirmed ? "Reprint Paid Form" : "Print Paid Form") : printConfirmed ? "Printed" : "Print Membership"}
           </button>
           {printDialogOpened ? (
             <button
