@@ -77,6 +77,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         if (!["cash","card","other"].includes(method) || (method === "other" && !other)) return fail("Select a valid payment method and description.");
         if (!Number.isSafeInteger(body.expectedFinalAmountCents) || body.expectedFinalAmountCents<0 ||
             typeof body.expectedUpdatedAt !== "string" || !Number.isFinite(Date.parse(body.expectedUpdatedAt))) return fail("Review the current membership and price before payment.",409);
+        if (!Array.isArray(body.expectedParticipants) || body.expectedParticipants.length<1 || body.expectedParticipants.length>2 ||
+            !body.expectedParticipants.every((p:any)=>p && uuid(p.id) && typeof p.updatedAt === "string" && Number.isFinite(Date.parse(p.updatedAt)))) return fail("Review participant and card details before taking payment.",409);
         const quote = body.voucherQuote ?? null;
         if ((discountCode && (!quote || typeof quote !== "object" || Array.isArray(quote))) || (!discountCode && quote !== null)) return fail("Apply the current voucher quote again before payment.",409);
         result = await db.rpc("bgm_record_membership_payment", {
@@ -89,6 +91,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           p_expected_application_updated_at: body.expectedUpdatedAt,
           p_expected_final_amount_cents: body.expectedFinalAmountCents,
           p_voucher_quote: quote,
+          p_expected_participant_revisions: body.expectedParticipants,
         });
       } else {
         if (!uuid(body.receiptId) || body.signedFormConfirmed !== true ||
