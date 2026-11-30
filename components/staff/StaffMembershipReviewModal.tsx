@@ -195,6 +195,7 @@ export default function StaffMembershipReviewModal({
   const [barcodeValue, setBarcodeValue] = useState("");
   const [manualEntry, setManualEntry] = useState(false);
   const [paymentPrompt, setPaymentPrompt] = useState(false);
+  const [paymentRecoveryRequired, setPaymentRecoveryRequired] = useState(false);
   const [signedFormConfirmed,setSignedFormConfirmed] = useState(false);
   const [guardianSignedIds,setGuardianSignedIds] = useState<string[]>([]);
   const [staffName, setStaffName] = useState("");
@@ -234,6 +235,7 @@ export default function StaffMembershipReviewModal({
     const next = data.application as Application;
     const snapshot = editableSnapshot(next);
     setApplication(next);
+    setPaymentRecoveryRequired(false);
     setForm(snapshot);
     setOriginal(JSON.stringify(snapshot));
   }, [applicationId]);
@@ -701,6 +703,7 @@ export default function StaffMembershipReviewModal({
   }
 
   async function openPaymentPrompt() {
+    if (paymentRecoveryRequired) return;
     if (!(await saveReviewIfDirty())) return;
     if (dirty) { setDiscountPreview(null); setDiscountCode(""); }
     setError("");
@@ -709,6 +712,7 @@ export default function StaffMembershipReviewModal({
 
   async function activateMembership(event: React.FormEvent) {
     event.preventDefault();
+    if (paymentRecoveryRequired || acting) return;
     if (needsReview) {
       setError("Confirm the online application review before taking payment.");
       return;
@@ -740,7 +744,7 @@ export default function StaffMembershipReviewModal({
       setError("Save and review the changed membership details before taking payment.");
       return;
     }
-    if (!(await saveReviewIfDirty())) return;
+    if (legacyOffline && !(await saveReviewIfDirty())) return;
     setActing(true);
     setError("");
     let printWindow: Window | null = null;
@@ -803,9 +807,10 @@ export default function StaffMembershipReviewModal({
       await onChanged();
       // Keep the activation confirmation open until staff finish or print the updated form.
     } catch (requestError) {
-      if (printWindow && !printWindow.closed && printWindow.location.href === "about:blank") printWindow.close();
+      try { if (printWindow && !printWindow.closed && printWindow.location.href === "about:blank") printWindow.close(); } catch { /* Leave a navigated print tab intact. */ }
       if (!legacyOffline) {
         setPaymentPrompt(false);
+        setPaymentRecoveryRequired(true);
         await loadDetail().catch(()=>{});
       }
       setError(requestError instanceof Error ? requestError.message : "Could not confirm payment status. Reload before accepting payment again.");
@@ -872,6 +877,8 @@ export default function StaffMembershipReviewModal({
     );
   }
 
+  if (paymentRecoveryRequired) return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true"><div className="w-full max-w-lg rounded-3xl bg-white p-6"><h2 className="text-xl font-black text-amber-900">Confirm payment status</h2><p className="mt-3 text-sm font-bold">The payment result could not be verified. Do not collect another payment. Reload the application to recover its current status.</p>{error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}<button type="button" onClick={()=>void loadDetail().catch(e=>setError(String(e.message||e)))} className="mt-4 w-full rounded-xl bg-[#ffb400] p-3 font-black">RELOAD PAYMENT STATUS</button><button type="button" onClick={onClose} className="mt-2 w-full rounded-xl border p-3 font-bold">CLOSE</button></div></div>;
+
   if (application && (paidPending || application.status==="activated")) {
     const receipt=application.paymentReceipt;
     const requiredGuardians=application.participants.filter(p=>p.under18AtSubmission);
@@ -901,7 +908,7 @@ export default function StaffMembershipReviewModal({
             <button type="button" onClick={()=>void confirmSignedAndActivate()} disabled={acting||!signedFormConfirmed||!staffName.trim()||!requiredGuardians.every(p=>guardianSignedIds.includes(p.id))} className="w-full rounded-xl bg-emerald-700 p-4 font-black text-white disabled:opacity-40">{acting?"ACTIVATING…":"SIGN CONFIRMED & ACTIVATE MEMBERSHIP"}</button>
           </div>}
           <button type="button" disabled={acting} onClick={()=>void loadDetail().catch(e=>setError(String(e.message||e)))} className="mt-3 w-full rounded-xl border border-zinc-300 p-2 text-sm font-bold">Refresh payment status</button>
-        </> : <p className="mt-4 font-bold text-amber-800">Payment is already recorded. Refresh this application to recover its receipt. Do not take payment again.</p>}
+        </> : <><p className="mt-4 font-bold text-amber-800">Payment is already recorded. Refresh this application to recover its receipt. Do not take payment again.</p><button type="button" onClick={()=>void loadDetail().catch(e=>setError(String(e.message||e)))} className="mt-3 w-full rounded-xl border p-3 font-bold">REFRESH PAYMENT STATUS</button></>}
         {error && <p role="alert" aria-live="assertive" className="mt-4 rounded-xl border border-red-500 bg-red-50 p-3 font-bold text-red-800">{error}</p>}
       </div>
     </div>;
