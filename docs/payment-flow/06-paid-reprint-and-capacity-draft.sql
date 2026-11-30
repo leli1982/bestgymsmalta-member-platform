@@ -91,3 +91,13 @@ begin
   return jsonb_build_object('newReservations',v_new_count,'alreadyFinal',false);
 end;
 $function$;
+
+
+-- Only aggregate counts, never member or payment details, are used by the voucher picker.
+create or replace view public.bgm_pending_voucher_reservations with (security_invoker = true) as
+select voucher_id, count(*)::integer as reserved_uses
+from public.bgm_membership_payment_receipts
+where voucher_id is not null and activated_at is null
+group by voucher_id;
+revoke all on public.bgm_pending_voucher_reservations from public, anon, authenticated;
+grant select on public.bgm_pending_voucher_reservations to service_role;
