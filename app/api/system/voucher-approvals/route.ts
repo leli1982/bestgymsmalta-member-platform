@@ -52,6 +52,7 @@ export async function GET(request: NextRequest) {
       memberName:[byMember.get(row.application_id)?.first_name,byMember.get(row.application_id)?.last_name].filter(Boolean).join(" ") || "Member",
       voucherCode:row.voucher_code,
       extensionMonths:Number(row.voucher_terms?.extensionMonths || 0),
+      extensionDays:Number(row.voucher_terms?.extensionDays || 0),
       percentage:Number(row.voucher_terms?.percentage || 0),
       gymName:byGym.get(row.gym_id) || row.gym_id,
       status:row.status,

@@ -1,4 +1,5 @@
 "use client";
+import { voucherExtensionLabel } from "@/lib/voucherDurationCore";
 
 import { formatEuropeanDate, formatEuropeanDateTime } from "@/lib/europeanDate";
 
@@ -67,6 +68,7 @@ export type PrintableApplication = {
   discountCode: string | null;
   discountPercentage: number | null;
   voucherExtensionMonths?: number;
+  voucherExtensionDays?: number;
   discountAmountCents: number | null;
   finalAmountCents: number | null;
   paymentMethod: string | null;
@@ -208,7 +210,7 @@ export default function MembershipA4Sheet({
       : application.paymentMethod;
   const discount = [
     application.discountPercentage ? `${application.discountPercentage}% (${money(application.discountAmountCents, application.currency)})` : "No price discount",
-    application.voucherExtensionMonths ? `+${application.voucherExtensionMonths} free months` : "",
+    voucherExtensionLabel(application.voucherExtensionMonths, application.voucherExtensionDays),
     application.discountCode || "",
   ].filter(Boolean).join(" · ");
   const address = [
