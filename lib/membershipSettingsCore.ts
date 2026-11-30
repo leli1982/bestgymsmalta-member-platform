@@ -98,14 +98,20 @@ export function validatePriceMatrix(
   return { ok: true };
 }
 
+// A percentage is represented as integer hundredths of one percent for exact cent rounding.
+export function isVoucherPercentage(value: number): boolean {
+  return Number.isFinite(value) && value >= 0 && value <= 100 && Math.abs(value * 100 - Math.round(value * 100)) < 1e-8;
+}
+
 export function discountAmountCents(base: number, percentage: number): number {
   if (!Number.isInteger(base) || base < 0) {
     throw new Error("Invalid base price.");
   }
-  if (!Number.isInteger(percentage) || percentage < 1 || percentage > 100) {
+  if (!isVoucherPercentage(percentage) || percentage <= 0) {
     throw new Error("Invalid discount percentage.");
   }
-  return Math.round((base * percentage) / 100);
+  const hundredths = Math.round(percentage * 100);
+  return Math.round((base * hundredths) / 10000);
 }
 
 export function requiredDeclarationKeys(): DeclarationKey[] {
