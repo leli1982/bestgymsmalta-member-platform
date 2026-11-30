@@ -51,7 +51,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       idNumber:member.id_number||"",dateOfBirth:member.date_of_birth||"",
       addressLine1:member.address_line_1||"",addressLine2:member.address_line_2||"",town:member.town||"",
       postcode:[member.postcode,member.country].filter(Boolean).join(" "),
-      phone:[...new Set([member.mobile,member.phone,member.telephone_no_1,member.telephone_no_2].filter(Boolean))].join(" / "),
+      phone:Array.from(new Set([member.mobile,member.phone,member.telephone_no_1,member.telephone_no_2].filter(Boolean))).join(" / "),
       email:member.email||"",nextOfKin:member.next_of_kin||"",
       photoUrl:member.official_photo_path?"/api/system/members/photo/"+encodeURIComponent(member.id)+"?inline=1&v="+encodeURIComponent(member.updated_at):null
     };
