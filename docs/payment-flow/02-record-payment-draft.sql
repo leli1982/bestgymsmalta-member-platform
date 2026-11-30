@@ -157,7 +157,13 @@ begin
     if part.date_of_birth is null then raise exception 'Verified date of birth is required.'; end if;
     if part.under_18_at_submission or part.date_of_birth>(today-interval '18 years')::date then
       if part.guardian_present_verified_at is null or a.declaration_snapshot->'guardian' is null
-        or nullif(btrim(coalesce(part.guardian_name,'')),'') is null then
+        or nullif(btrim(coalesce(a.declaration_snapshot->'guardian'->>'body','')),'') is null
+        or nullif(btrim(coalesce(part.guardian_name,'')),'') is null
+        or nullif(btrim(coalesce(part.guardian_id_number,'')),'') is null
+        or nullif(btrim(coalesce(part.guardian_relationship,'')),'') is null
+        or nullif(btrim(coalesce(part.guardian_phone,'')),'') is null
+        or nullif(btrim(coalesce(part.guardian_email,'')),'') is null
+        or nullif(btrim(coalesce(part.guardian_address,'')),'') is null then
         raise exception 'Guardian presence and consent details are required before taking payment.';
       end if;
       -- Physical co-sign is confirmed only AFTER printing the paid form.
@@ -175,7 +181,7 @@ begin
          and part.identity_match_state='expired_inactive' then
         raise exception 'Existing matched member is active and must be reviewed again.';
       end if;
-      if part.renewal_card_action not in ('keep','replace') or nullif(btrim(coalesce(part.renewal_scanned_barcode,'')),'') is null
+      if coalesce(part.renewal_card_action,'') not in ('keep','replace') or nullif(btrim(coalesce(part.renewal_scanned_barcode,'')),'') is null
         or part.renewal_card_verified_at is null then raise exception 'Renewal membership card must be scanned and verified.'; end if;
       perform pg_advisory_xact_lock(hashtextextended('bgm-paid-card:'||lower(btrim(part.renewal_scanned_barcode)),0));
       select * into card_row from public.bgm_member_card_credentials where member_id=part.existing_member_id and status='active' for update;
@@ -235,7 +241,7 @@ begin
     if v.requires_verification then
       select id into approval_id from public.bgm_voucher_approval_requests where application_id=a.id and voucher_id=v.id
         and status='approved' and bgm_voucher_approval_requests.voucher_terms=public.bgm_voucher_approval_terms(v)
-        order by created_at desc limit 1 for update;
+        order by reviewed_at desc nulls last,requested_at desc,id limit 1 for update;
       if not found then raise exception 'Voucher requires Super Admin approval before payment.'; end if;
     end if;
     discount_cents:=round(a.base_price_cents*v.percentage/100.0)::integer;
