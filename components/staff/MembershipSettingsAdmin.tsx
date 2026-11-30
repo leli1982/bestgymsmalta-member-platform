@@ -346,7 +346,7 @@ export default function MembershipSettingsAdmin() {
   }
 
   async function saveDiscountCode() {
-    const percentage = Number(discountDraft.percentage);
+    const percentage = Number(discountDraft.percentage.trim().replace(",", "."));
     const maxUses = discountDraft.maxUses.trim() ? Number(discountDraft.maxUses) : null;
     const result = await postAction({
       action: "save_discount_code",
@@ -538,7 +538,7 @@ export default function MembershipSettingsAdmin() {
                   <input value={discountDraft.code} onChange={(event) => setDiscountDraft((current) => ({ ...current, code: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm font-bold text-zinc-950" placeholder="WELCOME10" />
                 </label>
                 <label className="text-xs font-black text-zinc-600">Percentage
-                  <input inputMode="numeric" value={discountDraft.percentage} onChange={(event) => setDiscountDraft((current) => ({ ...current, percentage: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm font-bold text-zinc-950" placeholder="10" />
+                  <input inputMode="decimal" value={discountDraft.percentage} onChange={(event) => setDiscountDraft((current) => ({ ...current, percentage: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm font-bold text-zinc-950" placeholder="36.7" />
                 </label>
                 <label className="text-xs font-black text-zinc-600">Valid from
                   <EuropeanDateInput value={discountDraft.validFrom} onValueChange={(value) => setDiscountDraft((current) => ({ ...current, validFrom: value }))} className="mt-1.5 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm font-bold text-zinc-950" />
