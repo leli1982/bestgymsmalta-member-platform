@@ -21,7 +21,8 @@ test("voucher options are authorized, read-only and reflect current validity", (
   assert.match(optionsRoute, /todayMaltaDate\(\)/);
   assert.match(optionsRoute, /voucher\.valid_from <= today/);
   assert.match(optionsRoute, /voucher\.valid_until >= today/);
-  assert.match(optionsRoute, /voucher\.successful_uses < voucher\.max_uses/);
+  assert.match(optionsRoute, /from\("bgm_pending_voucher_reservations"\)/);
+  assert.match(optionsRoute, /voucher\.successful_uses \+ reservedUses < voucher\.max_uses/);
   assert.match(optionsRoute, /requiresVerification: voucher\.requires_verification/);
   assert.match(dropdown, /voucher\.requiresVerification/);
   assert.doesNotMatch(optionsRoute, /\.(?:insert|update|upsert|delete|rpc)\(/);
