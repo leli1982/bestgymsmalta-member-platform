@@ -6,6 +6,7 @@ import {
   Dumbbell,
   Home,
   MapPinned,
+  Plus,
   UserCircle,
   Video,
 } from "lucide-react";
@@ -26,6 +27,7 @@ const darkNavItems = [
 const approvedHomeNavItems = [
   { label: "Home", href: "/", icon: Home },
   { label: "Gyms", href: "/gyms", icon: MapPinned },
+  { label: "Story Creator", href: "/story", icon: Plus },
   { label: "Workouts", href: "/trainer", icon: Dumbbell },
   { label: "Profile", href: "/member-login", icon: UserCircle },
 ];
@@ -49,6 +51,16 @@ export default function BottomNav({ variant = "dark" }: BottomNavProps) {
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+
+          if (isLight && item.href === "/story") {
+            return (
+              <a key={item.href} href={item.href} aria-label="Story Creator" title="Story Creator" aria-current={isActive ? "page" : undefined} className="relative flex min-w-0 flex-1 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950">
+                <span className="-mt-5 flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#ffb400] text-black shadow-lg ring-4 ring-white transition active:scale-95">
+                  <Icon size={30} strokeWidth={3} />
+                </span>
+              </a>
+            );
+          }
 
           if (isLight) {
             return (
