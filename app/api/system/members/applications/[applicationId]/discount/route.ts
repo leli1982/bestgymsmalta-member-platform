@@ -119,6 +119,9 @@ export async function POST(
 
     if (discountResult.error) throw discountResult.error;
     const discount = discountResult.data;
+    const reservation = discount ? await supabase.from("bgm_pending_voucher_reservations").select("reserved_uses").eq("voucher_id",discount.id).maybeSingle() : null;
+    if (reservation?.error) throw reservation.error;
+    const reservedUses = Number(reservation?.data?.reserved_uses || 0);
     const today = todayMaltaDate();
 
     if (
@@ -127,7 +130,7 @@ export async function POST(
       (discount.valid_from && today < discount.valid_from) ||
       (discount.valid_until && today > discount.valid_until) ||
       (discount.max_uses !== null &&
-        discount.successful_uses >= discount.max_uses)
+        discount.successful_uses + reservedUses >= discount.max_uses)
     ) {
       return NextResponse.json(
         { error: "Discount code is unavailable." },
