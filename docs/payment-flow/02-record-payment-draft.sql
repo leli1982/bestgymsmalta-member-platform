@@ -117,7 +117,7 @@ begin
   end if;
 
   select count(*) into participant_count from public.bgm_membership_application_members where application_id=a.id;
-  if participant_count<>case when a.membership_type='couples' then 2 else 1 end then
+  if participant_count <> (case when a.membership_type='couples' then 2 else 1 end) then
     raise exception 'Membership application has an invalid participant count.';
   end if;
   if a.membership_type='couples' and a.same_address_verified_at is null then
