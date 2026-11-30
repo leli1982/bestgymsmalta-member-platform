@@ -2,7 +2,7 @@
 -- Preserve original figures in audit; historical exceptions require evidence review.
 -- Never change membership dates, price paid, eligibility settings or successful_uses.
 do $reconcile$
-declare g text; a record; s record; v record; delta integer; n integer;
+declare g text; app_rec record; s record; v record; delta integer; n integer;
 begin
   if not exists(select 1 from public.bgm_discount_codes where upper(btrim(code))='STUDENT VOUCHER' and reimbursement_value_cents=30000) then
     raise exception 'Student Voucher reimbursement configuration differs';
@@ -38,15 +38,15 @@ begin
         from public.bgm_end_of_day_vouchers where report_id=x.report_id and upper(btrim(voucher_code))='STUDENT VOUCHER') y on true
     where y.lines>1 or y.quantity<>x.expected_count or y.cents<>x.expected_count*30000
   ) then raise exception 'Historical Student Voucher line differs from recorded snapshots'; end if;
-  for a in select * from pg_temp.bgm_student_reconcile_20261130 where coalesce(old_cents,0)=0 loop
+  for app_rec in select * from pg_temp.bgm_student_reconcile_20261130 where coalesce(old_cents,0)=0 loop
     update public.bgm_membership_applications set discount_reimbursement_cents_snapshot=30000
-      where id=a.application_id and status='activated' and discount_reimbursement_cents_snapshot is not distinct from a.old_cents;
+      where id=app_rec.application_id and status='activated' and discount_reimbursement_cents_snapshot is not distinct from app_rec.old_cents;
     if not found then raise exception 'Application changed during voucher reconciliation'; end if;
     insert into public.bgm_audit_log(context_gym_id,staff_name,action_key,entity_type,entity_id,before_data,after_data)
-      values(a.gym_id,'System correction','student_voucher.reimbursement_corrected','membership_application',a.application_id::text,
-        jsonb_build_object('reimbursementCents',a.old_cents),
-        jsonb_build_object('expectedReimbursementCents',30000,'fundsReceivedConfirmed',false,'eligibilityReviewRequired',a.review_needed,
-          'applicationReference',a.application_reference,'applicationKind',a.application_kind,'membershipType',a.membership_type,'durationKey',a.duration_key,'reportId',a.report_id));
+      values(app_rec.gym_id,'System correction','student_voucher.reimbursement_corrected','membership_application',app_rec.application_id::text,
+        jsonb_build_object('reimbursementCents',app_rec.old_cents),
+        jsonb_build_object('expectedReimbursementCents',30000,'fundsReceivedConfirmed',false,'eligibilityReviewRequired',app_rec.review_needed,
+          'applicationReference',app_rec.application_reference,'applicationKind',app_rec.application_kind,'membershipType',app_rec.membership_type,'durationKey',app_rec.duration_key,'reportId',app_rec.report_id));
   end loop;
   for s in select report_id,
       count(*) filter(where coalesce(old_cents,0)=0 and application_kind='new')::integer new_missing,
