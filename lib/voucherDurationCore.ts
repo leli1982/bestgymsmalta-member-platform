@@ -1,10 +1,12 @@
 import { isValidCalendarDate } from "@/lib/maltaDate";
 
 /** Voucher promotion terms are separate from purchased duration and price. */
-export const PROMOTION_FIELDS = "extension_months, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids";
+export const PROMOTION_FIELDS = "extension_months, extension_days, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids";
 
 export type TimedVoucherBonus = {
   bonus_months?: number;
+  bonus_days?: number;
+  extension_days?: number;
   bonus_valid_from?: string | null;
   bonus_valid_until?: string | null;
 };
@@ -16,15 +18,28 @@ export function effectiveVoucherExtension(voucher: TimedVoucherBonus & { extensi
   return (voucher.extension_months || 0) + bonus;
 }
 
-export function parseTimedVoucherBonus(body: Record<string, unknown>, percentage: number, permanentMonths: number) {
+export function effectiveVoucherDays(voucher: TimedVoucherBonus, today: string): number {
+  const active = voucher.bonus_valid_from && voucher.bonus_valid_until && today >= voucher.bonus_valid_from && today <= voucher.bonus_valid_until;
+  return (voucher.extension_days || 0) + (active ? (voucher.bonus_days || 0) : 0);
+}
+
+export function voucherExtensionLabel(months = 0, days = 0): string {
+  const parts = [months ? `${months} ${months === 1 ? "month" : "months"}` : "", days ? `${days} ${days === 1 ? "day" : "days"}` : ""].filter(Boolean);
+  return parts.length ? `+${parts.join(" ")} free` : "";
+}
+
+export function parseTimedVoucherBonus(body: Record<string, unknown>, percentage: number, permanentMonths: number, permanentDays = 0) {
   const months = Number(body.bonusMonths ?? 0);
   if (!Number.isInteger(months) || months < 0 || months > 120) throw new Error("Bonus months must be a whole number from 0 to 120.");
-  if (!months) return { bonus_months: 0, bonus_valid_from: null, bonus_valid_until: null };
-  if (percentage <= 0 && permanentMonths <= 0) throw new Error("The original voucher must have a discount or permanent free months.");
+  const days = Number(body.bonusDays ?? 0);
+  if (!Number.isInteger(days) || days < 0 || days > 365) throw new Error("Bonus days must be a whole number from 0 to 365.");
+  if (!months && !days) return { bonus_months: 0, bonus_days: 0, bonus_valid_from: null, bonus_valid_until: null };
+  if (percentage <= 0 && permanentMonths <= 0 && permanentDays <= 0) throw new Error("The original voucher must have a discount or permanent free months.");
   if (permanentMonths + months > 120) throw new Error("Permanent and bonus free months together cannot exceed 120.");
+  if (permanentDays + days > 365) throw new Error("Permanent and bonus free days together cannot exceed 365.");
   const from = String(body.bonusValidFrom || ""), until = String(body.bonusValidUntil || "");
   if (!isValidCalendarDate(from) || !isValidCalendarDate(until) || from > until) throw new Error("Choose valid bonus start and end dates (inclusive).");
-  return { bonus_months: months, bonus_valid_from: from, bonus_valid_until: until };
+  return { bonus_months: months, bonus_days: days, bonus_valid_from: from, bonus_valid_until: until };
 }
 
 export type VoucherPromotion = TimedVoucherBonus & {
@@ -61,13 +76,13 @@ export type VoucherTerms = VoucherPromotion & {
 };
 
 export function hasAdvancedVoucherTerms(voucher: VoucherPromotion): boolean {
-  return voucher.extension_months > 0 || voucher.eligible_duration_keys !== null ||
+  return voucher.extension_months > 0 || (voucher.extension_days || 0) > 0 || voucher.eligible_duration_keys !== null ||
     voucher.eligible_membership_types !== null || voucher.eligible_application_kinds !== null ||
     voucher.eligible_gym_ids !== null;
 }
 
 export function isVoucherEligible(voucher: VoucherPromotion, application: Pick<VoucherApplication, "membership_type" | "duration_key" | "application_kind" | "enrollment_gym_id">): boolean {
-  return (voucher.extension_months === 0 || application.duration_key !== "1_session") &&
+  return ((voucher.extension_months === 0 && !voucher.extension_days) || application.duration_key !== "1_session") &&
     (!voucher.eligible_duration_keys || voucher.eligible_duration_keys.includes(application.duration_key)) &&
     (!voucher.eligible_membership_types || voucher.eligible_membership_types.includes(application.membership_type)) &&
     (!voucher.eligible_application_kinds || voucher.eligible_application_kinds.includes(application.application_kind)) &&
@@ -76,19 +91,21 @@ export function isVoucherEligible(voucher: VoucherPromotion, application: Pick<V
 
 // Same UTC month rollover as calculateMembershipExpiry. SQL uses month-start
 // plus day offset, deliberately matching JS rather than PostgreSQL month clamp.
-export function extendVoucherExpiry(baseExpiryDate: string, extensionMonths: number): string {
+export function extendVoucherExpiry(baseExpiryDate: string, extensionMonths: number, extensionDays = 0): string {
   const date = new Date(baseExpiryDate + "T00:00:00.000Z");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(baseExpiryDate) || !Number.isFinite(date.getTime()) ||
       date.toISOString().slice(0, 10) !== baseExpiryDate ||
-      !Number.isInteger(extensionMonths) || extensionMonths < 0 || extensionMonths > 120) {
+      !Number.isInteger(extensionMonths) || extensionMonths < 0 || extensionMonths > 120 || !Number.isInteger(extensionDays) || extensionDays < 0 || extensionDays > 365) {
     throw new Error("Invalid voucher expiry or extension.");
   }
   date.setUTCMonth(date.getUTCMonth() + extensionMonths);
+  date.setUTCDate(date.getUTCDate() + extensionDays);
   return date.toISOString().slice(0, 10);
 }
 
 export function buildVoucherQuote(voucher: VoucherTerms, application: VoucherApplication, today: string) {
   const effectiveMonths = effectiveVoucherExtension(voucher, today);
+  const effectiveDays = effectiveVoucherDays(voucher, today);
   return {
     voucherTerms: {
       code: voucher.code,
@@ -99,13 +116,14 @@ export function buildVoucherQuote(voucher: VoucherTerms, application: VoucherApp
       maxUses: voucher.max_uses,
       reimbursementCents: voucher.reimbursement_value_cents,
       requiresVerification: voucher.requires_verification,
-      ...((hasAdvancedVoucherTerms(voucher) || effectiveMonths > 0) ? {
+      ...((hasAdvancedVoucherTerms(voucher) || effectiveMonths > 0 || effectiveDays > 0) ? {
         extensionMonths: effectiveMonths,
         eligibleDurationKeys: voucher.eligible_duration_keys,
         eligibleMembershipTypes: voucher.eligible_membership_types,
         eligibleApplicationKinds: voucher.eligible_application_kinds,
         eligibleGymIds: voucher.eligible_gym_ids,
       } : {}),
+      ...(effectiveDays > 0 ? { extensionDays: effectiveDays } : {}),
     },
     applicationId: application.id,
     membershipType: application.membership_type,
@@ -134,10 +152,13 @@ export function parseVoucherPromotion(body: Record<string, unknown>): VoucherPro
   if (!Number.isInteger(months) || months < 0 || months > 120) {
     throw new Error("Free months must be a whole number from 0 to 120.");
   }
+  const days = Number(body.extensionDays ?? 0);
+  if (!Number.isInteger(days) || days < 0 || days > 365) throw new Error("Free days must be a whole number from 0 to 365.");
   const durationKeys = filterList(body.eligibleDurationKeys, "durations", ["1_session", "1_week", "2_weeks", "1_month", "3_months", "6_months", "1_year"]);
-  if (months > 0 && durationKeys?.includes("1_session")) throw new Error("Duration vouchers cannot extend a single gym session.");
+  if ((months > 0 || days > 0) && durationKeys?.includes("1_session")) throw new Error("Duration vouchers cannot extend a single gym session.");
   return {
     extension_months: months,
+    extension_days: days,
     eligible_duration_keys: durationKeys,
     eligible_membership_types: filterList(body.eligibleMembershipTypes, "membership categories", ["single", "student", "couples"]),
     eligible_application_kinds: filterList(body.eligibleApplicationKinds, "application kinds", ["new", "renewal"]),

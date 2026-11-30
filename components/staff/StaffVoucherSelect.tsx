@@ -1,8 +1,9 @@
 "use client";
+import { voucherExtensionLabel } from "@/lib/voucherDurationCore";
 
 import { useCallback, useEffect, useState } from "react";
 
-type Voucher = { code: string; percentage: number; extensionMonths?: number; requiresVerification?: boolean };
+type Voucher = { code: string; percentage: number; extensionMonths?: number; extensionDays?: number; requiresVerification?: boolean };
 
 type Props = {
   value: string;
@@ -53,7 +54,7 @@ export default function StaffVoucherSelect({ value, onChange, className, applica
         <option value="">No voucher</option>
         {vouchers.map((voucher) => (
           <option key={voucher.code} value={voucher.code}>
-            {voucher.code} — {[voucher.percentage > 0 ? `${voucher.percentage}% off` : "", voucher.extensionMonths ? `+${voucher.extensionMonths} free months` : ""].filter(Boolean).join(" · ")}{voucher.requiresVerification ? " (approval required)" : ""}
+            {voucher.code} — {[voucher.percentage > 0 ? `${voucher.percentage}% off` : "", voucherExtensionLabel(voucher.extensionMonths, voucher.extensionDays)].filter(Boolean).join(" · ")}{voucher.requiresVerification ? " (approval required)" : ""}
           </option>
         ))}
         {value && !listed && (

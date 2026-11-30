@@ -115,7 +115,7 @@ export async function GET(request: NextRequest) {
         supabase
           .from("bgm_discount_codes")
           .select(
-            "id, code, percentage, active, requires_verification, valid_from, valid_until, max_uses, successful_uses, extension_months, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_valid_from, bonus_valid_until, reimbursement_value_cents, created_by_system_user_id, created_at, updated_at"
+            "id, code, percentage, active, requires_verification, valid_from, valid_until, max_uses, successful_uses, extension_months, extension_days, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_days, bonus_valid_from, bonus_valid_until, reimbursement_value_cents, created_by_system_user_id, created_at, updated_at"
           )
           .order("created_at", { ascending: false }),
         supabase
@@ -170,7 +170,9 @@ export async function GET(request: NextRequest) {
         code: discount.code,
         percentage: discount.percentage,
         extensionMonths: discount.extension_months,
+        extensionDays: discount.extension_days,
         bonusMonths: discount.bonus_months,
+        bonusDays: discount.bonus_days,
         bonusValidFrom: discount.bonus_valid_from,
         bonusValidUntil: discount.bonus_valid_until,
         eligibleDurationKeys: discount.eligible_duration_keys,
@@ -453,10 +455,10 @@ export async function POST(request: NextRequest) {
         percentage = Number(body.percentage);
         promotion = parseVoucherPromotion(body);
         if (!Number.isInteger(percentage) || percentage < 0 || percentage > 100 ||
-            (percentage === 0 && promotion.extension_months === 0)) {
-          throw new Error("Enter a percentage discount (0–100) or additional free months.");
+            (percentage === 0 && promotion.extension_months === 0 && !promotion.extension_days)) {
+          throw new Error("Enter a percentage discount (0–100) or additional free months or days.");
         }
-        bonus = parseTimedVoucherBonus(body, percentage, promotion.extension_months);
+        bonus = parseTimedVoucherBonus(body, percentage, promotion.extension_months, promotion.extension_days);
         active = body.active === undefined ? true : body.active === true;
         if (body.active !== undefined && typeof body.active !== "boolean") {
           throw new Error("Discount active state must be true or false.");
@@ -495,7 +497,7 @@ export async function POST(request: NextRequest) {
         const existingResult = await supabase
           .from("bgm_discount_codes")
           .select(
-            "id, code, percentage, active, requires_verification, valid_from, valid_until, max_uses, successful_uses, extension_months, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_valid_from, bonus_valid_until, reimbursement_value_cents, created_by_system_user_id, created_at, updated_at"
+            "id, code, percentage, active, requires_verification, valid_from, valid_until, max_uses, successful_uses, extension_months, extension_days, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_days, bonus_valid_from, bonus_valid_until, reimbursement_value_cents, created_by_system_user_id, created_at, updated_at"
           )
           .eq("id", id)
           .maybeSingle();
@@ -504,11 +506,11 @@ export async function POST(request: NextRequest) {
           return NextResponse.json({ error: "Discount code not found." }, { status: 404 });
         }
         beforeData = existingResult.data;
-        if (existingResult.data.bonus_months > 0 && body.bonusMonths === undefined) return NextResponse.json({ error: "Refresh the voucher editor before changing timed bonus terms." }, { status: 409 });
-        if (hasAdvancedVoucherTerms(existingResult.data as VoucherPromotion) && body.extensionMonths === undefined) {
+        if ((existingResult.data.bonus_months > 0 && body.bonusMonths === undefined) || (existingResult.data.bonus_days > 0 && body.bonusDays === undefined)) return NextResponse.json({ error: "Refresh the voucher editor before changing timed bonus terms." }, { status: 409 });
+        if ((hasAdvancedVoucherTerms(existingResult.data as VoucherPromotion) && body.extensionMonths === undefined) || (existingResult.data.extension_days > 0 && body.extensionDays === undefined)) {
           return NextResponse.json({ error: "Refresh the voucher editor before changing promotional terms." }, { status: 409 });
         }
-        if (promotion.extension_months > 0 && Number(existingResult.data.reimbursement_value_cents || 0) > 0) {
+        if ((promotion.extension_months > 0 || (promotion.extension_days || 0) > 0) && Number(existingResult.data.reimbursement_value_cents || 0) > 0) {
           return badRequest("A duration voucher cannot have a reimbursement. Create a separate promotional voucher.");
         }
         if (body.requiresVerification === undefined) requiresVerification = existingResult.data.requires_verification === true;
@@ -529,7 +531,7 @@ export async function POST(request: NextRequest) {
           })
           .eq("id", id)
           .select(
-            "id, code, percentage, active, requires_verification, valid_from, valid_until, max_uses, successful_uses, extension_months, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_valid_from, bonus_valid_until, reimbursement_value_cents, created_at, updated_at"
+            "id, code, percentage, active, requires_verification, valid_from, valid_until, max_uses, successful_uses, extension_months, extension_days, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_days, bonus_valid_from, bonus_valid_until, reimbursement_value_cents, created_at, updated_at"
           )
           .single();
       } else {
@@ -549,7 +551,7 @@ export async function POST(request: NextRequest) {
             updated_at: now,
           })
           .select(
-            "id, code, percentage, active, requires_verification, valid_from, valid_until, max_uses, successful_uses, extension_months, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_valid_from, bonus_valid_until, reimbursement_value_cents, created_at, updated_at"
+            "id, code, percentage, active, requires_verification, valid_from, valid_until, max_uses, successful_uses, extension_months, extension_days, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_days, bonus_valid_from, bonus_valid_until, reimbursement_value_cents, created_at, updated_at"
           )
           .single();
       }
@@ -584,7 +586,7 @@ export async function POST(request: NextRequest) {
       const existingResult = await supabase
         .from("bgm_discount_codes")
         .select(
-          "id, code, percentage, active, requires_verification, valid_from, valid_until, max_uses, successful_uses, extension_months, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_valid_from, bonus_valid_until, reimbursement_value_cents, created_at, updated_at"
+          "id, code, percentage, active, requires_verification, valid_from, valid_until, max_uses, successful_uses, extension_months, extension_days, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_days, bonus_valid_from, bonus_valid_until, reimbursement_value_cents, created_at, updated_at"
         )
         .eq("id", id)
         .maybeSingle();
@@ -598,7 +600,7 @@ export async function POST(request: NextRequest) {
         .update({ active, updated_at: new Date().toISOString() })
         .eq("id", id)
         .select(
-          "id, code, percentage, active, requires_verification, valid_from, valid_until, max_uses, successful_uses, extension_months, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_valid_from, bonus_valid_until, reimbursement_value_cents, created_at, updated_at"
+          "id, code, percentage, active, requires_verification, valid_from, valid_until, max_uses, successful_uses, extension_months, extension_days, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_days, bonus_valid_from, bonus_valid_until, reimbursement_value_cents, created_at, updated_at"
         )
         .single();
       if (updateResult.error) throw updateResult.error;

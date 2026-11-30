@@ -1,4 +1,5 @@
 "use client";
+import { voucherExtensionLabel } from "@/lib/voucherDurationCore";
 
 import { formatEuropeanDate, formatEuropeanDateTime } from "@/lib/europeanDate";
 
@@ -207,12 +208,13 @@ export default function StaffMembershipReviewModal({
     requiresVerification?: boolean;
     approvalStatus?: VoucherApprovalStatus;
     extensionMonths?: number;
+    extensionDays?: number;
     extendedExpiryDate?: string | null;
     voucherQuote?: unknown;
   } | null>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
-  const [activeConfirmation, setActiveConfirmation] = useState<{ activatedAt: string; expiryDate?: string; extensionMonths?: number } | null>(null);
+  const [activeConfirmation, setActiveConfirmation] = useState<{ activatedAt: string; expiryDate?: string; extensionMonths?: number; extensionDays?: number } | null>(null);
   const barcodeRef = useRef<HTMLInputElement>(null);
 
   const loadDetail = useCallback(async () => {
@@ -755,7 +757,7 @@ export default function StaffMembershipReviewModal({
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not activate membership.");
       const activatedAt = new Date().toISOString();
-      setActiveConfirmation({ activatedAt, expiryDate: data.activation?.expiryDate, extensionMonths: data.activation?.voucherExtensionMonths });
+      setActiveConfirmation({ activatedAt, expiryDate: data.activation?.expiryDate, extensionMonths: data.activation?.voucherExtensionMonths, extensionDays: data.activation?.voucherExtensionDays });
       setPaymentPrompt(false);
       await onChanged();
       // Keep the activation confirmation open until staff finish or print the updated form.
@@ -795,9 +797,9 @@ export default function StaffMembershipReviewModal({
             {formatMalta(activeConfirmation.activatedAt)}
           </p>
           
-          {Boolean(activeConfirmation.extensionMonths) && (
+          {Boolean(activeConfirmation.extensionMonths || activeConfirmation.extensionDays) && (
             <div className="mt-4 rounded-xl bg-emerald-50 p-4 text-sm font-bold text-emerald-900">
-              +{activeConfirmation.extensionMonths} free months · New expiry: {formatEuropeanDate(activeConfirmation.expiryDate || "")}
+              {voucherExtensionLabel(activeConfirmation.extensionMonths, activeConfirmation.extensionDays)} · New expiry: {formatEuropeanDate(activeConfirmation.expiryDate || "")}
               <button type="button" onClick={() => window.open(`/staff/applications/${encodeURIComponent(applicationId)}/print`, "_blank", "noopener,noreferrer")} className="mt-3 block w-full rounded-lg border border-emerald-300 bg-white px-3 py-2">Print updated membership form</button>
             </div>
           )}
@@ -1307,8 +1309,8 @@ export default function StaffMembershipReviewModal({
                   </label>
                 </div>
 
-                {Boolean(discountPreview?.extensionMonths) && (
-                  <p className="mt-3 rounded-xl bg-white p-3 text-sm font-black text-emerald-800">+{discountPreview?.extensionMonths} free months · New expiry: {formatEuropeanDate(discountPreview?.extendedExpiryDate || "")}</p>
+                {Boolean(discountPreview?.extensionMonths || discountPreview?.extensionDays) && (
+                  <p className="mt-3 rounded-xl bg-white p-3 text-sm font-black text-emerald-800">{voucherExtensionLabel(discountPreview?.extensionMonths, discountPreview?.extensionDays)} · New expiry: {formatEuropeanDate(discountPreview?.extendedExpiryDate || "")}</p>
                 )}
                 {discountPreview?.requiresVerification ? (
                   <StaffVoucherApprovalStatus
