@@ -28,6 +28,9 @@ begin
  if not exists(select 1 from public.bgm_members where id=m and membership_expiry=renewal_expiry) then raise exception 'renewal wrong expiry'; end if;
  -- Day-only and mixed extensions do not alter price or create reimbursement.
  if not exists(select 1 from public.bgm_membership_applications where id=a and coalesce(discount_reimbursement_cents_snapshot,0)=0 and final_amount_cents=base_price_cents and voucher_extension_months_snapshot=1 and voucher_extension_days_snapshot=10) then raise exception 'renewal accounting or extension incorrect'; end if;
+ if not exists(select 1 from public.bgm_memberships where application_id=a and expiry_date=renewal_expiry and voucher_extension_months_snapshot=1 and voucher_extension_days_snapshot=10) then raise exception 'renewal membership snapshot incorrect'; end if;
+ res:=public.bgm_activate_membership_with_voucher_quote(a,'cash',null,'QA only',v.code,u,public.bgm_membership_voucher_quote(v,app));
+ if coalesce((res->>'idempotent')::boolean,false) is not true then raise exception 'activation retry was not idempotent'; end if;
  if (select successful_uses from public.bgm_discount_codes where id=v.id)<>2 then raise exception 'incorrect uses'; end if;
  if not exists(select 1 from public.bgm_member_card_credentials where member_id=m and barcode_value='QA-'||tag and status='active') then raise exception 'renewal card changed'; end if;
 end $test$;

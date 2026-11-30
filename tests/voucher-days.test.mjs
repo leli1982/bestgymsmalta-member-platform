@@ -1,6 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extendVoucherExpiry, effectiveVoucherDays, effectiveVoucherExtension, buildVoucherQuote, parseVoucherPromotion, parseTimedVoucherBonus, isVoucherEligible } from "../lib/voucherDurationCore.ts";
+import { registerHooks } from "node:module";
+
+// Node's type stripping does not resolve Next.js path aliases.
+const hook = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === "@/lib/maltaDate") {
+      return nextResolve(new URL("../lib/maltaDate.ts", import.meta.url).href, context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+const { extendVoucherExpiry, effectiveVoucherDays, effectiveVoucherExtension, buildVoucherQuote, parseVoucherPromotion, parseTimedVoucherBonus, isVoucherEligible } = await import("../lib/voucherDurationCore.ts");
+hook.deregister();
 const base = {code:"QA", percentage:10, active:true, valid_from:null, valid_until:null, max_uses:null, reimbursement_value_cents:null, requires_verification:false, extension_months:0, eligible_duration_keys:null, eligible_membership_types:null, eligible_application_kinds:null, eligible_gym_ids:null};
 const app = {id:"qa", membership_type:"single", duration_key:"1_month", application_kind:"new", enrollment_gym_id:"qa", start_date:"2026-11-01", expiry_date:"2026-11-30", base_price_cents:7900, price_catalog_version_id:null, access_scope:"network", access_gym_id:null};
 test("days and calendar months preserve previous rollover",()=> {
@@ -27,4 +39,11 @@ test("day-only validation and single-session restrictions",()=> {
  assert.equal(isVoucherEligible({...base,extension_days:7},{...app,duration_key:"1_session"}),false);
  assert.throws(()=>parseTimedVoucherBonus({bonusDays:366},10,0));
  assert.equal(parseTimedVoucherBonus({bonusDays:7,bonusValidFrom:"2026-11-30",bonusValidUntil:"2026-12-01"},10,0).bonus_days,7);
+});
+
+test("legacy timed voucher retains its complete quote when day defaults are zero",()=> {
+ const v={...base,percentage:100,reimbursement_value_cents:30000,bonus_months:2,bonus_valid_from:"2026-11-25",bonus_valid_until:"2026-12-01",eligible_duration_keys:["6_months"],eligible_membership_types:["student"],eligible_application_kinds:["new","renewal"]};
+ for(const date of ["2026-11-24","2026-11-25","2026-12-01","2026-12-02"]){
+   assert.deepEqual(buildVoucherQuote(v,app,date),buildVoucherQuote({...v,extension_days:0,bonus_days:0},app,date));
+ }
 });
