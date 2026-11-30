@@ -13,7 +13,7 @@ test("End of Day server uses Malta business-date snapshots and atomic submit RPC
   const route = read("app/api/system/end-of-day/route.ts");
   assert.match(route, /payment_business_date/);
   assert.match(route, /discount_reimbursement_cents_snapshot/);
-  assert.match(route, /bgm_submit_reconciled_end_of_day/);
+  assert.match(route, /bgm_submit_combined_end_of_day/);
   assert.match(route, /end_of_day\.submit/);
 });
 
@@ -49,4 +49,20 @@ test("offline membership sync still carries the original Malta sale date", () =>
   const route = read("app/api/system/members/offline-sync/route.ts");
   assert.match(route, /soldOnMalta/);
   assert.match(route, /soldAt/);
+});
+
+test("combined closing verifies persisted sales, preserves historical declarations and restricts RPC",()=>{
+ const sql=read("supabase/migrations/20261130_140000_eod_combined_closing.sql");
+ assert.match(sql,/pg_advisory_xact_lock/);
+ assert.match(sql,/v_result := public.bgm_submit_end_of_day/);
+ assert.match(sql,/v_membership_cash is distinct from p_expected_membership_cash_cents/);
+ assert.match(sql,/v_membership_card is distinct from p_expected_membership_card_cents/);
+ assert.match(sql,/v_report.voucher_reimbursement_cents is distinct from p_expected_voucher_cents/);
+ assert.match(sql,/counted_cash_cents is null and counted_card_cents is null/);
+ assert.match(sql,/from public,anon,authenticated/);
+ assert.match(sql,/to service_role/);
+ const ui=read("components/staff/EndOfDayPage.tsx");
+ assert.match(ui,/Staff Closing Reconciliation/);
+ assert.match(ui,/Total cash counted/);
+ assert.match(ui,/Total card slips found/);
 });
