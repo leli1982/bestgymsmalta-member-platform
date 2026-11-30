@@ -1,4 +1,4 @@
-import { isValidCalendarDate } from "@/lib/maltaDate";
+import { isValidCalendarDate } from "./maltaDate.ts";
 
 /** Voucher promotion terms are separate from purchased duration and price. */
 export const PROMOTION_FIELDS = "extension_months, extension_days, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids";

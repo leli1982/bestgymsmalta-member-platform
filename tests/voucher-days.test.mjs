@@ -1,18 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
-
-// Node's type stripping does not resolve Next.js path aliases.
-const hook = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier === "@/lib/maltaDate") {
-      return nextResolve(new URL("../lib/maltaDate.ts", import.meta.url).href, context);
-    }
-    return nextResolve(specifier, context);
-  },
-});
-const { extendVoucherExpiry, effectiveVoucherDays, effectiveVoucherExtension, buildVoucherQuote, parseVoucherPromotion, parseTimedVoucherBonus, isVoucherEligible } = await import("../lib/voucherDurationCore.ts");
-hook.deregister();
+import { extendVoucherExpiry, effectiveVoucherDays, effectiveVoucherExtension, buildVoucherQuote, parseVoucherPromotion, parseTimedVoucherBonus, isVoucherEligible } from "../lib/voucherDurationCore.ts";
 const base = {code:"QA", percentage:10, active:true, valid_from:null, valid_until:null, max_uses:null, reimbursement_value_cents:null, requires_verification:false, extension_months:0, eligible_duration_keys:null, eligible_membership_types:null, eligible_application_kinds:null, eligible_gym_ids:null};
 const app = {id:"qa", membership_type:"single", duration_key:"1_month", application_kind:"new", enrollment_gym_id:"qa", start_date:"2026-11-01", expiry_date:"2026-11-30", base_price_cents:7900, price_catalog_version_id:null, access_scope:"network", access_gym_id:null};
 test("days and calendar months preserve previous rollover",()=> {

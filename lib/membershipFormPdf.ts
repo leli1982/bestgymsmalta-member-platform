@@ -1,4 +1,4 @@
-import { voucherExtensionLabel } from "@/lib/voucherDurationCore";
+import { voucherExtensionLabel } from "./voucherDurationCore.ts";
 import { buildDeclarationPdf } from "./declarationPdf.ts";
 import { isUnder16On } from "./membershipRegistrationCore.ts";
 import type { PrintableApplication, PrintableParticipant } from "./printableMembershipApplication.ts";
