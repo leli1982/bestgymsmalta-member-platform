@@ -8,7 +8,8 @@
       "feature/super-admin-audit-trail": false,
       "fix/audit-trail-input-contrast": false,
       "feature/launch-member-reconciliation": false,
-      "feature/eod-cross-midnight": false
+      "feature/eod-cross-midnight": false,
+      "feature/online-onboarding-20261201": false
     }
   },
   "regions": [
