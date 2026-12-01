@@ -165,10 +165,12 @@ begin
   end loop;
   if total<>p_membership_total_cents then raise exception 'Verified membership total does not match items.'; end if;
 
+  -- Serialize by normalized reference without granting UPDATE on immutable orders.
+  perform pg_advisory_xact_lock(hashtextextended('bgm-online-order:' || ref, 0));
   insert into public.bgm_online_orders(order_reference,verified_by,verified_gym_id,verified_items,membership_total_cents)
     values(ref,p_actor,u.gym_id,normalized,total)
     on conflict(order_reference) do nothing;
-  select * into strict o from public.bgm_online_orders where order_reference=ref for update;
+  select * into strict o from public.bgm_online_orders where order_reference=ref;
   if o.verified_items is distinct from normalized or o.membership_total_cents<>total then
     raise exception 'Order verification differs from existing ledger. Refer to Super Admin.';
   end if;
