@@ -1,5 +1,6 @@
 -- DRAFT ONLY: do not apply until reviewed together with the online-source
--- submission and activation guards. No existing table or RPC is modified.
+-- submission and activation guards. Install 00-feature-control-draft.sql first.
+-- No existing table or RPC is modified.
 begin;
 set local lock_timeout = '3s';
 set local statement_timeout = '30s';
@@ -124,8 +125,9 @@ begin
   if not found or u.role not in ('gym_staff','gym_manager') then
     raise exception 'An active gym staff account is required.';
   end if;
-  -- Application first, then order, then entitlement: future RPCs must follow
-  -- this lock order. Two gyms cannot independently create the same order.
+  perform public.bgm_online_require_enabled(u.gym_id);
+  -- Settings first, then application, order, entitlement. Future RPCs must
+  -- follow this lock order. Two gyms cannot independently create the same order.
   select * into a from public.bgm_membership_applications where id=p_application_id for update;
   if not found or a.application_source<>'online' or a.application_kind<>'new'
     or a.enrollment_gym_id is distinct from u.gym_id
