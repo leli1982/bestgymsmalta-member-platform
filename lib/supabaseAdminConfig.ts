@@ -6,6 +6,7 @@ type SupabaseAdminEnvironment = {
 
 const TEST_SUPABASE_URL = "https://vlvyqdjhzdcxatilbdiv.supabase.co";
 const TEST_ONLY_PREVIEW_BRANCHES = new Set([
+  "fix/renewal-preselected-duration-20261201",
   "fix/renewal-navigation-cache-20261201",
   "fix/renewal-payment-card-credential-20261201",
   "feature/payment-print-sign-activate-v3-20261130",
