@@ -65,6 +65,7 @@ type Participant = {
   matchedMembershipExpiry: string | null;
   reservedBarcode: string | null;
   currentBarcode: string | null;
+  currentCredentialBarcode: string | null;
   cardVerified: boolean;
   renewalCardAction: string | null;
   scannedBarcode: string | null;
@@ -782,7 +783,7 @@ export default function StaffMembershipReviewModal({
         body: JSON.stringify({
           ...(legacyOffline ? { action: "activate", applicationId } : { action: "record_payment", expectedUpdatedAt: application!.updatedAt,
             expectedFinalAmountCents: discountPreview?.finalAmountCents ?? quotedBaseCents,
-            expectedParticipants: application!.participants.map(p=>({id:p.id,updatedAt:p.updatedAt,reservedBarcode:p.reservedBarcode,currentBarcode:p.currentBarcode})) }),
+            expectedParticipants: application!.participants.map(p=>({id:p.id,updatedAt:p.updatedAt,reservedBarcode:p.reservedBarcode,currentBarcode:p.currentCredentialBarcode})) }),
           paymentMethod,
           paymentOtherText: paymentMethod === "other" ? paymentOtherText.trim() : "",
           staffName: staffName.trim(),
