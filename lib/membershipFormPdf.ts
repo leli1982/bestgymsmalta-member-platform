@@ -1,3 +1,4 @@
+import { voucherExtensionLabel } from "./voucherDurationCore.ts";
 import { buildDeclarationPdf } from "./declarationPdf.ts";
 import { isUnder16On } from "./membershipRegistrationCore.ts";
 import type { PrintableApplication, PrintableParticipant } from "./printableMembershipApplication.ts";
@@ -88,7 +89,7 @@ export function buildMembershipFormPdf(application: PrintableApplication, partic
     `Email: ${clean(participant.email) || "—"}`,
     `Next of kin: ${clean(participant.nextOfKin) || "—"}`,
     `Base price: ${money(application.basePriceCents, application.currency)}`,
-    `Discount: ${application.discountPercentage || 0}% · ${money(application.discountAmountCents, application.currency)}${application.discountCode ? ` · ${application.discountCode}` : ""}${application.voucherExtensionMonths ? ` · +${application.voucherExtensionMonths} free months` : ""}`,
+    `Discount: ${application.discountPercentage || 0}% · ${money(application.discountAmountCents, application.currency)}${application.discountCode ? ` · ${application.discountCode}` : ""}${voucherExtensionLabel(application.voucherExtensionMonths, application.voucherExtensionDays) ? ` · ${voucherExtensionLabel(application.voucherExtensionMonths, application.voucherExtensionDays)}` : ""}`,
     `Final amount: ${money(application.finalAmountCents, application.currency)}`,
     `Payment method: ${paymentMethod}`,
     `Payment staff: ${clean(application.paymentStaffName) || "—"}`,

@@ -347,19 +347,22 @@ export default function MembershipEnrollmentPage() {
   }, [accessScope, selectedCurrentAccessScope, selectedRenewalCandidates, enrollmentGymId, user?.gymId, gyms]);
 
   useEffect(() => {
+    // Initial empty price arrays are a loading state, not an unavailable plan.
+    if (loading) return;
     if (availableMembershipTypes.some((type) => type.value === membershipType)) return;
     const firstType = availableMembershipTypes[0]?.value || "single";
     setMembershipType(firstType);
-  }, [availableMembershipTypes, membershipType]);
+  }, [loading, availableMembershipTypes, membershipType]);
 
   useEffect(() => {
+    if (loading) return;
     if (availableDurations.some((duration) => duration.value === durationKey)) return;
     const first = availableDurations[0]?.value || "";
     setDurationKey(first);
     if (startDate) {
       setExpiryDate(first ? calculateMembershipExpiry(startDate, first as MembershipDurationKey) : "");
     }
-  }, [availablePrices, membershipType, durationKey, startDate, availableDurations]);
+  }, [loading, availablePrices, membershipType, durationKey, startDate, availableDurations]);
 
   function resetWorkflow() {
     setKind(null);
@@ -523,28 +526,28 @@ export default function MembershipEnrollmentPage() {
       }
       return [...current, participantFromCandidate(candidate)];
     });
-    setSelectedRenewalCandidates((current) => {
-      const withoutDuplicate = current.filter((item) => item.id !== candidate.id);
-      const limit = membershipType === "couples" ? 2 : 1;
-      const next =
-        withoutDuplicate.length >= limit
-          ? [...withoutDuplicate.slice(0, limit - 1), candidate]
-          : [...withoutDuplicate, candidate];
-      const automaticStart = renewalStartForCandidates(next);
-      if (automaticStart) {
-        setStartDate(automaticStart);
-        setExpiryDate(
-          calculateMembershipExpiry(
-            automaticStart,
-            durationKey as MembershipDurationKey,
-          ),
-        );
-      } else {
-        setStartDate("");
-        setExpiryDate("");
-      }
-      return next;
-    });
+    // Resolve the selection and its dates outside the state updater.
+    // The automatic deep-link lookup may have captured an empty/unavailable
+    // duration before the published rates finished initializing.
+    const withoutDuplicate = selectedRenewalCandidates.filter((item) => item.id !== candidate.id);
+    const limit = membershipType === "couples" ? 2 : 1;
+    const next =
+      withoutDuplicate.length >= limit
+        ? [...withoutDuplicate.slice(0, limit - 1), candidate]
+        : [...withoutDuplicate, candidate];
+    setSelectedRenewalCandidates(next);
+    const candidatePrices = candidateScope === "single_gym" ? singleGymPrices : networkPrices;
+    const supportedDurations = DURATIONS.filter((duration) => candidatePrices.some(
+      (entry) => entry.membershipType === membershipType && entry.durationKey === duration.value,
+    ));
+    const nextDuration = supportedDurations.some((duration) => duration.value === durationKey)
+      ? durationKey : supportedDurations[0]?.value || "";
+    setDurationKey(nextDuration);
+    const automaticStart = renewalStartForCandidates(next);
+    setStartDate(automaticStart);
+    setExpiryDate(automaticStart && nextDuration
+      ? calculateMembershipExpiry(automaticStart, nextDuration as MembershipDurationKey)
+      : "");
     setCandidates([]);
     setSearchQuery("");
   }
@@ -603,27 +606,17 @@ export default function MembershipEnrollmentPage() {
     setParticipants((current) =>
       current.filter((participant) => participant.existingMemberId !== memberId)
     );
-    setSelectedRenewalCandidates((current) => {
-      const next = current.filter((candidate) => candidate.id !== memberId);
-      if (!next.length) {
-        setAccessScope("network");
-        setSelectedCurrentAccessScope("network");
-      }
-      const automaticStart = renewalStartForCandidates(next);
-      if (automaticStart) {
-        setStartDate(automaticStart);
-        setExpiryDate(
-          calculateMembershipExpiry(
-            automaticStart,
-            durationKey as MembershipDurationKey,
-          ),
-        );
-      } else {
-        setStartDate("");
-        setExpiryDate("");
-      }
-      return next;
-    });
+    const next = selectedRenewalCandidates.filter((candidate) => candidate.id !== memberId);
+    setSelectedRenewalCandidates(next);
+    if (!next.length) {
+      setAccessScope("network");
+      setSelectedCurrentAccessScope("network");
+    }
+    const automaticStart = renewalStartForCandidates(next);
+    setStartDate(automaticStart);
+    setExpiryDate(automaticStart && availableDurations.some((duration) => duration.value === durationKey)
+      ? calculateMembershipExpiry(automaticStart, durationKey as MembershipDurationKey)
+      : "");
   }
 
   async function submitApplication(event: React.FormEvent) {
@@ -1043,12 +1036,9 @@ export default function MembershipEnrollmentPage() {
                       const nextDuration = event.target.value;
                       setDurationKey(nextDuration);
                       if (startDate) {
-                        setExpiryDate(
-                          calculateMembershipExpiry(
-                            startDate,
-                            nextDuration as MembershipDurationKey,
-                          ),
-                        );
+                        setExpiryDate(nextDuration && availableDurations.some((duration) => duration.value === nextDuration)
+                          ? calculateMembershipExpiry(startDate, nextDuration as MembershipDurationKey)
+                          : "");
                       }
                     }}
                     className={inputClass}
@@ -1084,14 +1074,9 @@ export default function MembershipEnrollmentPage() {
                     readOnly={kind === "renewal" && Boolean(automaticRenewalStart)}
                     onValueChange={(nextStart) => {
                       setStartDate(nextStart);
-                      if (nextStart) {
-                        setExpiryDate(
-                          calculateMembershipExpiry(
-                            nextStart,
-                            durationKey as MembershipDurationKey,
-                          ),
-                        );
-                      }
+                      setExpiryDate(nextStart && availableDurations.some((duration) => duration.value === durationKey)
+                        ? calculateMembershipExpiry(nextStart, durationKey as MembershipDurationKey)
+                        : "");
                     }}
                     className={`${inputClass} ${
                       kind === "renewal" && automaticRenewalStart

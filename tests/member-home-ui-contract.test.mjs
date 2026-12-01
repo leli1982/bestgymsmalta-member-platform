@@ -88,7 +88,7 @@ test("nearest gym keeps location behavior while using the compact mockup row", (
   assert.match(closestGym, /navigator\.geolocation\.getCurrentPosition/);
 });
 
-test("member home uses the approved light five-item bottom navigation", () => {
+test("member home uses the approved light bottom navigation with centered Story Creator action", () => {
   const page = readFileSync(pagePath, "utf8");
   const shell = readFileSync(shellPath, "utf8");
   const nav = readFileSync(navPath, "utf8");
@@ -99,6 +99,12 @@ test("member home uses the approved light five-item bottom navigation", () => {
   assert.match(nav, /Home/);
   assert.match(nav, /Gyms/);
   assert.match(nav, /Workouts/);
-  assert.match(nav, /Community/);
+  assert.ok(nav.includes('{ label: "Story Creator", href: "/story", icon: Plus }'));
+  assert.ok(nav.includes('aria-label="Story Creator"'));
+  assert.ok(nav.includes('rounded-full bg-[#ffb400]'));
+  const lightNav = nav.split("const approvedHomeNavItems = [")[1].split("];")[0];
+  assert.deepEqual(Array.from(lightNav.matchAll(/label: "([^"]+)"/g), (match) => match[1]), ["Home", "Gyms", "Story Creator", "Workouts", "Profile"]);
+  assert.doesNotMatch(nav, /label: "Community"/);
+  assert.doesNotMatch(nav, /href: "\/member-showcase"/);
   assert.match(nav, /Profile/);
 });

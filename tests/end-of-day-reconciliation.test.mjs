@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { combinedPayments, staffClosingPayments, validBarPayment } from "../lib/endOfDayReconciliationCore.ts";
+const membership={cashCents:35000,cardCents:45000,otherCents:5000};
+const renewal={cashCents:20000,cardCents:30000,otherCents:2500};
+test("combined payments keep expected and declared Bar amounts distinct",()=>{
+ const r=combinedPayments(membership,renewal,{barCashCents:8550,barCardCents:13400},21950,1000);
+ assert.deepEqual(r,{cash:63550,card:88400,other:7500,terminalCard:87400,declaredBar:21950,difference:0,total:159450});
+ assert.equal(combinedPayments(membership,renewal,{barCashCents:0,barCardCents:100},200,0).difference,-100);
+ assert.equal(combinedPayments(membership,renewal,{barCashCents:300,barCardCents:0},200,0).difference,100);
+});
+test("missing and historical splits never masquerade as zero; explicit zero is valid",()=>{
+ assert.equal(combinedPayments(membership,renewal,{},0,0),null);
+ assert.equal(combinedPayments(membership,renewal,{barCashCents:0,barCardCents:null},0,0),null);
+ assert.ok(combinedPayments(membership,renewal,{barCashCents:0,barCardCents:0},0,0));
+ for(const v of [null,undefined,"0",-1,1.1,Infinity,100000001]) assert.equal(validBarPayment(v),false);
+});
+
+test("staff card closing subtracts reimbursements only, not cash or official combined totals",()=>{
+ const newSales={cashCents:49500,cardCents:30000,otherCents:0};
+ const renewals={cashCents:49500,cardCents:15800,otherCents:0};
+ const bar={barCashCents:101920,barCardCents:28170};
+ const r=combinedPayments(newSales,renewals,bar,15290,30000);
+ assert.equal(r.card,73970);
+ assert.equal(r.terminalCard,43970);
+ assert.equal(r.cash,200920);
+ assert.equal(r.total,274890);
+ const threeVouchers=combinedPayments({...newSales,cardCents:90000},renewals,bar,15290,90000);
+ assert.equal(threeVouchers.terminalCard,43970);
+ assert.equal(threeVouchers.cash,r.cash);
+ const noVouchers=combinedPayments({...newSales,cardCents:0},renewals,bar,15290,0);
+ assert.equal(noVouchers.terminalCard,noVouchers.card);
+});
+
+test("Build Fitness example: combined count is not added to membership twice",()=>{
+ const m={cashCents:49500,cardCents:30000,otherCents:0};
+ const n={cashCents:49500,cardCents:15800,otherCents:0};
+ const s=staffClosingPayments(m,n,101920,28170,15290,30000);
+ assert.equal(s.membershipCash,99000);
+ assert.equal(s.membershipCard,15800);
+ assert.equal(s.barCash,2920);
+ assert.equal(s.barCard,12370);
+ assert.equal(s.cash,101920);
+ assert.equal(s.card,58170);
+ assert.equal(s.terminalCard,28170);
+ assert.equal(s.declaredBar,15290);
+ assert.equal(s.total,160090);
+ assert.equal(s.difference,0);
+ assert.equal(s.needsReview,false);
+ const multiple=staffClosingPayments({...m,cardCents:90000},n,101920,28170,15290,90000);
+ assert.equal(multiple.barCard,s.barCard);
+ assert.equal(multiple.difference,0);
+ const noVoucher=staffClosingPayments({...m,cardCents:0},n,101920,28170,15290,0);
+ assert.equal(noVoucher.barCard,s.barCard);
+ assert.equal(noVoucher.difference,0);
+ const shortage=staffClosingPayments(m,n,100920,28170,15290,30000);
+ assert.equal(shortage.difference,-1000);
+ assert.equal(shortage.needsReview,true);
+ const negative=staffClosingPayments(m,n,98000,28170,15290,30000);
+ assert.equal(negative.barCash,-1000);
+ assert.equal(negative.needsReview,true);
+ const offset=staffClosingPayments(m,n,98000,32090,15290,30000);
+ assert.equal(offset.difference,0);
+ assert.equal(offset.needsReview,true);
+ const excess=staffClosingPayments(m,n,102920,28170,15290,30000);
+ assert.equal(excess.difference,1000);
+ assert.equal(excess.needsReview,true);
+ assert.equal(staffClosingPayments(m,n,null,28170,15290,30000),null);
+ assert.equal(staffClosingPayments(m,n,101920,28170,15290,99999),null);
+ const saved=combinedPayments(m,n,{countedCashCents:101920,countedCardCents:28170,barCashCents:2920,barCardCents:12370},15290,30000);
+ assert.deepEqual(saved,s);
+});

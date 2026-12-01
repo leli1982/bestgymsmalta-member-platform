@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, ChevronDown, ChevronUp, RefreshCcw } from "lucide-react";
 import EuropeanDateInput from "@/components/ui/EuropeanDateInput";
 import { formatBarEuro } from "@/lib/barSalesCore";
+import EndOfDayReconciliation from "./EndOfDayReconciliation";
+import type { BarReconciliation } from "@/lib/endOfDayReconciliationCore";
 import { todayMaltaDate } from "@/lib/maltaDate";
 
 type Gym = { id: string; name: string; status?: string };
@@ -27,10 +29,11 @@ type DailyTotalRow = {
   dailyTotalCents: number;
 };
 type MoneySplit = { cashCents: number; cardCents: number; otherCents: number };
-type ReportDetail = ReportRow & {
+type ReportDetail = ReportRow & BarReconciliation & {
   memberships: MoneySplit;
   renewals: MoneySplit;
   voucherReimbursementCents: number;
+  studentVoucherReviewCount?: number;
   barSalesCents: number;
   grossCents: number;
   expensesTotalCents: number;
@@ -196,8 +199,9 @@ export default function EndOfDayAdminPage() {
                         <div className="grid gap-4 lg:grid-cols-2">
                           <SplitRows title="New Memberships" values={detail.memberships} />
                           <SplitRows title="Renewals" values={detail.renewals} />
-                          <div className="rounded-2xl bg-white p-4"><h3 className="font-black">Voucher reimbursements</h3><div className="mt-3 space-y-2">{detail.vouchers.length ? detail.vouchers.map((voucher) => <div key={voucher.id} className="flex justify-between gap-3 text-sm"><span>{voucher.voucherCode} × {voucher.quantity}</span><strong>{formatBarEuro(voucher.reimbursementTotalCents)}</strong></div>) : <p className="text-sm text-zinc-500">None.</p>}</div><p className="mt-3 border-t border-zinc-100 pt-3 text-right font-black">{formatBarEuro(detail.voucherReimbursementCents)}</p></div>
+                          <div className="rounded-2xl bg-white p-4"><h3 className="font-black">Expected voucher reimbursements</h3><p className="text-xs text-zinc-500">Included in Card figures; not confirmation of funds received.</p>{!!detail.studentVoucherReviewCount && <p className="mt-2 text-sm font-bold text-amber-700">{detail.studentVoucherReviewCount} Student Voucher use(s) outside current six-month student rules need eligibility review.</p>}<div className="mt-3 space-y-2">{detail.vouchers.length ? detail.vouchers.map((voucher) => <div key={voucher.id} className="flex justify-between gap-3 text-sm"><span>{voucher.voucherCode} × {voucher.quantity}</span><strong>{formatBarEuro(voucher.reimbursementTotalCents)}</strong></div>) : <p className="text-sm text-zinc-500">None.</p>}</div><p className="mt-3 border-t border-zinc-100 pt-3 text-right font-black">{formatBarEuro(detail.voucherReimbursementCents)}</p></div>
                           <div className="rounded-2xl bg-white p-4"><h3 className="font-black">Bar</h3><div className="mt-3 space-y-2">{detail.barItems.length ? detail.barItems.map((item) => <div key={item.id} className="flex justify-between gap-3 text-sm"><span>{item.itemName} × {item.quantity}</span><strong>{formatBarEuro(item.lineTotalCents)}</strong></div>) : <p className="text-sm text-zinc-500">No Bar sales.</p>}</div><p className="mt-3 border-t border-zinc-100 pt-3 text-right font-black">{formatBarEuro(detail.barSalesCents)}</p></div>
+                          <EndOfDayReconciliation {...detail} />
                           <div className="rounded-2xl bg-white p-4"><h3 className="font-black">Expenses</h3><div className="mt-3 space-y-2">{detail.expenses.length ? detail.expenses.map((expense) => <div key={expense.id} className="flex justify-between gap-3 text-sm"><span>{expense.description}</span><strong>{formatBarEuro(expense.amountCents)}</strong></div>) : <p className="text-sm text-zinc-500">No expenses.</p>}</div><p className="mt-3 border-t border-zinc-100 pt-3 text-right font-black">{formatBarEuro(detail.expensesTotalCents)}</p></div>
                           <div className="rounded-2xl bg-zinc-950 p-4 text-white"><div className="flex justify-between"><span>Gross total</span><strong>{formatBarEuro(detail.grossCents)}</strong></div><div className="mt-2 flex justify-between"><span>Expenses</span><strong>- {formatBarEuro(detail.expensesTotalCents)}</strong></div><div className="mt-4 flex justify-between border-t border-zinc-700 pt-4 text-xl font-black"><span>Shift Total</span><span className="text-orange-400">{formatBarEuro(detail.dailyTotalCents)}</span></div></div>
                         </div>

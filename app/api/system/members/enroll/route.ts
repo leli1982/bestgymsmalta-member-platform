@@ -199,6 +199,12 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      // Online staff now use the durable payment → print → sign workflow.
+      // Cached pre-release clients cannot silently activate an unpaid form.
+      if (applicationResult.data.application_source !== "offline_staff" && applicationResult.data.status !== "activated") {
+        return NextResponse.json({ error: "Refresh the staff portal and use Payment Received & Print before activation." }, { status: 409 });
+      }
+
       if (
         applicationResult.data.application_source === "tablet" &&
         !applicationResult.data.reviewed_by_system_user_id

@@ -1,4 +1,5 @@
 "use client";
+import { voucherExtensionLabel } from "@/lib/voucherDurationCore";
 
 import { formatEuropeanDate, formatEuropeanDateTime } from "@/lib/europeanDate";
 
@@ -25,6 +26,7 @@ import {
 
 type Participant = {
   id: string;
+  updatedAt: string;
   participantOrder: number;
   existingMemberId: string | null;
   matchedMemberId: string | null;
@@ -63,6 +65,7 @@ type Participant = {
   matchedMembershipExpiry: string | null;
   reservedBarcode: string | null;
   currentBarcode: string | null;
+  currentCredentialBarcode: string | null;
   cardVerified: boolean;
   renewalCardAction: string | null;
   scannedBarcode: string | null;
@@ -72,7 +75,7 @@ type Application = {
   id: string;
   reference: string;
   kind: "new" | "renewal";
-  source: "staff" | "tablet";
+  source: "staff" | "tablet" | "offline_staff";
   status: string;
   membershipType: string;
   durationKey: string;
@@ -82,6 +85,8 @@ type Application = {
   enrollmentGymName: string;
   submittedAt: string | null;
   paymentReceivedAt: string | null;
+  updatedAt: string;
+  paymentReceipt?: { id:string; receivedAt:string; paymentMethod:string; paymentOtherText:string|null; staffName:string; basePriceCents:number; discountAmountCents:number; finalAmountCents:number; voucherCode:string|null; reimbursementCents:number; extensionMonths:number; extensionDays:number; expiryDate:string; printedAt:string|null; signedAt:string|null } | null;
   activatedAt: string | null;
   basePriceCents: number | null;
   currency: string;
@@ -191,6 +196,9 @@ export default function StaffMembershipReviewModal({
   const [barcodeValue, setBarcodeValue] = useState("");
   const [manualEntry, setManualEntry] = useState(false);
   const [paymentPrompt, setPaymentPrompt] = useState(false);
+  const [paymentRecoveryRequired, setPaymentRecoveryRequired] = useState(false);
+  const [signedFormConfirmed,setSignedFormConfirmed] = useState(false);
+  const [guardianSignedIds,setGuardianSignedIds] = useState<string[]>([]);
   const [staffName, setStaffName] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "card" | "other" | "">("");
   const [paymentOtherText, setPaymentOtherText] = useState("");
@@ -207,15 +215,18 @@ export default function StaffMembershipReviewModal({
     requiresVerification?: boolean;
     approvalStatus?: VoucherApprovalStatus;
     extensionMonths?: number;
+    extensionDays?: number;
     extendedExpiryDate?: string | null;
     voucherQuote?: unknown;
   } | null>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
-  const [activeConfirmation, setActiveConfirmation] = useState<{ activatedAt: string; expiryDate?: string; extensionMonths?: number } | null>(null);
+  const [activeConfirmation, setActiveConfirmation] = useState<{ activatedAt: string; expiryDate?: string; extensionMonths?: number; extensionDays?: number } | null>(null);
   const barcodeRef = useRef<HTMLInputElement>(null);
 
+  const detailRequestSequence = useRef(0);
   const loadDetail = useCallback(async () => {
+    const sequence = ++detailRequestSequence.current;
     const response = await fetch(
       `/api/system/members/applications/${encodeURIComponent(applicationId)}`,
       { cache: "no-store", credentials: "same-origin" }
@@ -224,9 +235,11 @@ export default function StaffMembershipReviewModal({
     if (!response.ok) {
       throw new Error(data.error || "Could not load membership application.");
     }
+    if (sequence !== detailRequestSequence.current) return;
     const next = data.application as Application;
     const snapshot = editableSnapshot(next);
     setApplication(next);
+    setPaymentRecoveryRequired(false);
     setForm(snapshot);
     setOriginal(JSON.stringify(snapshot));
   }, [applicationId]);
@@ -256,6 +269,8 @@ export default function StaffMembershipReviewModal({
     if (scanParticipantId) barcodeRef.current?.focus();
   }, [scanParticipantId, manualEntry]);
 
+  const paidPending = application?.status === "paid_pending_signature";
+  const legacyOffline = application?.source === "offline_staff";
   const dirty = Boolean(form && original && JSON.stringify(form) !== original);
   const priceSelectionKey = form ? form.membershipType + ":" + form.durationKey : "";
   const priceSnapshotKey = application
@@ -275,7 +290,7 @@ export default function StaffMembershipReviewModal({
   // preserve the saved historical price. Stale responses must never authorize
   // payment or put an old amount back on the screen.
   useEffect(() => {
-    if (!application || !form) return;
+    if (!application || !form || application.status === "paid_pending_signature" || application.status === "activated") return;
     const controller = new AbortController();
     const selectionKey = form.membershipType + ":" + form.durationKey;
     const snapshotKey = String(application.priceCatalogVersionId || "") + ":" +
@@ -310,7 +325,7 @@ export default function StaffMembershipReviewModal({
     })();
     return () => controller.abort();
   }, [
-    applicationId, application?.id, application?.basePriceCents,
+    applicationId, application?.id, application?.status, application?.basePriceCents,
     application?.priceCatalogVersionId, form?.membershipType, form?.durationKey,
   ]);
   const needsReview = Boolean(
@@ -367,12 +382,14 @@ export default function StaffMembershipReviewModal({
     );
   }, [application, form]);
 
-  // Print first, then check the actual guardian signature on the paper form.
+  // Legacy offline review retains its existing signed-paper workflow. Online
+  // payment requires guardian presence, with co-signature after the paid print.
   const guardianSignoffReady = Boolean(application && form && application.participants.every((participant, index) =>
     !participant.under18AtSubmission ||
     (form.participants[index]?.guardianPresentVerified && form.participants[index]?.guardianCosignVerified)
   ));
 
+  const guardianPaymentReady = Boolean(application && form && application.participants.every((participant,index)=> !participant.under18AtSubmission || Boolean(form.participants[index]?.guardianPresentVerified)));
   const allReady = useMemo(() => {
     if (!application || !form) return false;
     const participantReady = application.participants.every((participant, index) => {
@@ -689,13 +706,22 @@ export default function StaffMembershipReviewModal({
     }
   }
 
+  async function openPaymentPrompt() {
+    if (paymentRecoveryRequired) return;
+    if (!(await saveReviewIfDirty())) return;
+    if (dirty) { setDiscountPreview(null); setDiscountCode(""); }
+    setError("");
+    setPaymentPrompt(true);
+  }
+
   async function activateMembership(event: React.FormEvent) {
     event.preventDefault();
+    if (paymentRecoveryRequired || acting) return;
     if (needsReview) {
       setError("Confirm the online application review before taking payment.");
       return;
     }
-    if (!application?.printConfirmedAt) {
+    if (legacyOffline && !application?.printConfirmedAt) {
       setError("Print and confirm the membership form before taking payment.");
       return;
     }
@@ -704,8 +730,8 @@ export default function StaffMembershipReviewModal({
       return;
     }
     if (!allReady || !staffName.trim() || !paymentMethod) return;
-    if (!guardianSignoffReady) {
-      setError("Confirm guardian attendance and signature on the printed form before taking payment.");
+    if (legacyOffline ? !guardianSignoffReady : !guardianPaymentReady) {
+      setError(legacyOffline ? "Confirm guardian attendance and signature on the printed form before taking payment." : "Confirm guardian attendance before taking payment.");
       return;
     }
     if (paymentMethod === "other" && !paymentOtherText.trim()) return;
@@ -717,9 +743,21 @@ export default function StaffMembershipReviewModal({
       setError("Apply the discount code before confirming payment.");
       return;
     }
-    if (!(await saveReviewIfDirty())) return;
+    if (!legacyOffline && dirty) {
+      setPaymentPrompt(false);
+      setError("Save and review the changed membership details before taking payment.");
+      return;
+    }
+    if (legacyOffline && !(await saveReviewIfDirty())) return;
     setActing(true);
     setError("");
+    let printWindow: Window | null = null;
+    if (!legacyOffline) {
+      // Reserve a tab for the user gesture before the payment network call.
+      // A blocked tab never prevents durable payment or manual reprinting.
+      printWindow = window.open("about:blank", "_blank");
+      if (printWindow) printWindow.opener = null;
+    }
     try {
       // A saved review may reprice when a new catalog is published mid-flow.
       // Require staff to review any resulting change before recording payment.
@@ -738,13 +776,14 @@ export default function StaffMembershipReviewModal({
         await loadDetail();
         throw new Error("The membership price has changed. Review the new total before confirming payment.");
       }
-      const response = await fetch("/api/system/members/enroll", {
+      const response = await fetch(legacyOffline ? "/api/system/members/enroll" : `/api/system/members/applications/${encodeURIComponent(applicationId)}/payment`, {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "activate",
-          applicationId,
+          ...(legacyOffline ? { action: "activate", applicationId } : { action: "record_payment", expectedUpdatedAt: application!.updatedAt,
+            expectedFinalAmountCents: discountPreview?.finalAmountCents ?? quotedBaseCents,
+            expectedParticipants: application!.participants.map(p=>({id:p.id,updatedAt:p.updatedAt,reservedBarcode:p.reservedBarcode,currentBarcode:p.currentCredentialBarcode})) }),
           paymentMethod,
           paymentOtherText: paymentMethod === "other" ? paymentOtherText.trim() : "",
           staffName: staffName.trim(),
@@ -753,21 +792,56 @@ export default function StaffMembershipReviewModal({
         }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not activate membership.");
+      if (!response.ok) throw new Error(data.error || "Could not record membership payment.");
+      if (!legacyOffline) {
+        const receipt = data.result;
+        if (!receipt?.receiptId) throw new Error("Payment status could not be confirmed. Reload the application before accepting payment again.");
+        setApplication(current=>current ? {...current,status:receipt.status,paymentReceivedAt:receipt.paymentReceivedAt,expiryDate:receipt.expiryDate} : current);
+        setPaymentPrompt(false);
+        setSignedFormConfirmed(false);
+        setGuardianSignedIds([]);
+        if (printWindow && !printWindow.closed) printWindow.location.href = `/staff/applications/${encodeURIComponent(applicationId)}/print?autoprint=1`;
+        await loadDetail();
+        await onChanged();
+        return;
+      }
       const activatedAt = new Date().toISOString();
-      setActiveConfirmation({ activatedAt, expiryDate: data.activation?.expiryDate, extensionMonths: data.activation?.voucherExtensionMonths });
+      setActiveConfirmation({ activatedAt, expiryDate: data.activation?.expiryDate, extensionMonths: data.activation?.voucherExtensionMonths, extensionDays: data.activation?.voucherExtensionDays });
       setPaymentPrompt(false);
       await onChanged();
       // Keep the activation confirmation open until staff finish or print the updated form.
     } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Could not activate membership."
-      );
+      try { if (printWindow && !printWindow.closed && printWindow.location.href === "about:blank") printWindow.close(); } catch { /* Leave a navigated print tab intact. */ }
+      if (!legacyOffline) {
+        setPaymentPrompt(false);
+        setPaymentRecoveryRequired(true);
+        await loadDetail().catch(()=>{});
+      }
+      setError(requestError instanceof Error ? requestError.message : "Could not confirm payment status. Reload before accepting payment again.");
     } finally {
       setActing(false);
     }
+  }
+
+  async function confirmSignedAndActivate() {
+    const receipt=application?.paymentReceipt;
+    if (!receipt?.printedAt || !signedFormConfirmed || !staffName.trim() || acting) return;
+    const required=application!.participants.filter(p=>p.under18AtSubmission).map(p=>p.id);
+    if (!required.every(id=>guardianSignedIds.includes(id))) return;
+    setActing(true); setError("");
+    try {
+      const response=await fetch(`/api/system/members/applications/${encodeURIComponent(applicationId)}/payment`,{
+        method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action:"activate_signed",receiptId:receipt.id,staffName:staffName.trim(),signedFormConfirmed:true,guardianSignedParticipantIds:guardianSignedIds}),
+      });
+      const data=await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not activate signed membership.");
+      setActiveConfirmation({activatedAt:new Date().toISOString(),expiryDate:data.result?.expiryDate,extensionMonths:data.result?.voucherExtensionMonths,extensionDays:data.result?.voucherExtensionDays});
+      await onChanged();
+    } catch (caught) {
+      await loadDetail().catch(()=>{});
+      setError(caught instanceof Error ? caught.message : "Could not confirm activation. Reload before retrying.");
+    } finally {setActing(false);}
   }
 
   if (activeConfirmation) {
@@ -795,16 +869,53 @@ export default function StaffMembershipReviewModal({
             {formatMalta(activeConfirmation.activatedAt)}
           </p>
           
-          {Boolean(activeConfirmation.extensionMonths) && (
+          {Boolean(activeConfirmation.extensionMonths || activeConfirmation.extensionDays) && (
             <div className="mt-4 rounded-xl bg-emerald-50 p-4 text-sm font-bold text-emerald-900">
-              +{activeConfirmation.extensionMonths} free months · New expiry: {formatEuropeanDate(activeConfirmation.expiryDate || "")}
-              <button type="button" onClick={() => window.open(`/staff/applications/${encodeURIComponent(applicationId)}/print`, "_blank", "noopener,noreferrer")} className="mt-3 block w-full rounded-lg border border-emerald-300 bg-white px-3 py-2">Print updated membership form</button>
+              {voucherExtensionLabel(activeConfirmation.extensionMonths, activeConfirmation.extensionDays)} · New expiry: {formatEuropeanDate(activeConfirmation.expiryDate || "")}
+              {legacyOffline && <button type="button" onClick={() => window.open(`/staff/applications/${encodeURIComponent(applicationId)}/print`, "_blank", "noopener,noreferrer")} className="mt-3 block w-full rounded-lg border border-emerald-300 bg-white px-3 py-2">Print updated membership form</button>}
             </div>
           )}
           <button type="button" onClick={onClose} className="mt-4 w-full rounded-xl border border-zinc-300 bg-white px-4 py-3 font-black text-zinc-800">FINISH</button>
         </div>
       </div>
     );
+  }
+
+  if (paymentRecoveryRequired) return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true"><div className="w-full max-w-lg rounded-3xl bg-white p-6"><h2 className="text-xl font-black text-amber-900">Confirm payment status</h2><p className="mt-3 text-sm font-bold">The payment result could not be verified. Do not collect another payment. Reload the application to recover its current status.</p>{error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}<button type="button" onClick={()=>void loadDetail().catch(e=>setError(String(e.message||e)))} className="mt-4 w-full rounded-xl bg-[#ffb400] p-3 font-black">RELOAD PAYMENT STATUS</button><button type="button" onClick={onClose} className="mt-2 w-full rounded-xl border p-3 font-bold">CLOSE</button></div></div>;
+
+  if (application && (paidPending || application.status==="activated")) {
+    const receipt=application.paymentReceipt;
+    const requiredGuardians=application.participants.filter(p=>p.under18AtSubmission);
+    const alreadyActive=application.status==="activated";
+    return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+      <div className="max-h-[96vh] w-full max-w-2xl overflow-auto rounded-3xl bg-white p-6 shadow-2xl">
+        <div className="flex items-start justify-between gap-3">
+          <div><p className="text-xs font-black text-[#ffb400]">{application.reference}</p><h2 className="mt-1 text-2xl font-black">{alreadyActive?"MEMBERSHIP ACTIVE":"PAID — AWAITING SIGNATURE"}</h2><p className="mt-2 text-sm font-bold">{application.participants.map(p=>p.firstName+" "+p.lastName).join(" & ")}</p></div>
+          <button type="button" aria-label="Close review" onClick={onClose} disabled={acting} className="rounded-xl border p-2"><X className="h-5 w-5"/></button>
+        </div>
+        {alreadyActive ? <button type="button" onClick={onClose} className="mt-5 w-full rounded-xl bg-[#ffb400] p-3 font-black">FINISH</button> : receipt ? <>
+          <div className="mt-5 grid gap-2 sm:grid-cols-2">
+            <Summary label="Payment recorded" value={formatMoney(receipt.finalAmountCents,application.currency)}/>
+            <Summary label="Payment method" value={receipt.paymentMethod==="other"?receipt.paymentOtherText || "Other":receipt.paymentMethod.toUpperCase()}/>
+            <Summary label="Received" value={formatMalta(receipt.receivedAt)}/>
+            <Summary label="Expiry date" value={formatEuropeanDate(receipt.expiryDate)}/>
+            {receipt.voucherCode && <Summary label="Voucher" value={receipt.voucherCode}/>}
+            {Boolean(receipt.extensionMonths||receipt.extensionDays) && <Summary label="Voucher extension" value={voucherExtensionLabel(receipt.extensionMonths,receipt.extensionDays)}/>}
+          </div>
+          <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-900">Payment is recorded. Do not collect it again. The membership is not activated until the paid form has been signed and confirmed.</p>
+          <button type="button" onClick={()=>window.open(`/staff/applications/${encodeURIComponent(applicationId)}/print`,"_blank","noopener,noreferrer")} disabled={acting} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-zinc-900 !bg-white p-3 font-black !text-zinc-950 hover:!bg-zinc-100 disabled:opacity-50"><Printer className="h-5 w-5"/>{receipt.printedAt?"REPRINT PAID FORM":"PRINT PAID FORM"}</button>
+          {!receipt.printedAt ? <p className="mt-3 text-sm font-bold text-amber-800">Print the paid form and confirm printing in the print window. Then return here to confirm signatures.</p> : <div className="mt-4 space-y-3">
+            <p className="text-sm font-bold text-emerald-700">Paid form printed ✓</p>
+            <Check label="I confirm the paid form has been signed by the member(s) and staff." checked={signedFormConfirmed} onChange={setSignedFormConfirmed}/>
+            {requiredGuardians.map(p=><Check key={p.id} label={`Guardian co-signature confirmed for ${p.firstName} ${p.lastName}`} checked={guardianSignedIds.includes(p.id)} onChange={checked=>setGuardianSignedIds(ids=>checked?[...ids,p.id]:ids.filter(id=>id!==p.id))}/>)}
+            <input value={staffName} onChange={e=>setStaffName(e.target.value)} placeholder="Activation Staff Name" className="w-full rounded-xl border border-zinc-300 !bg-white p-3 font-bold !text-zinc-950 placeholder:!text-zinc-500 caret-zinc-950"/>
+            <button type="button" onClick={()=>void confirmSignedAndActivate()} disabled={acting||!signedFormConfirmed||!staffName.trim()||!requiredGuardians.every(p=>guardianSignedIds.includes(p.id))} className="w-full rounded-xl bg-emerald-700 p-4 font-black text-white disabled:opacity-40">{acting?"ACTIVATING…":"SIGN CONFIRMED & ACTIVATE MEMBERSHIP"}</button>
+          </div>}
+          <button type="button" disabled={acting} onClick={()=>void loadDetail().catch(e=>setError(String(e.message||e)))} className="mt-3 w-full rounded-xl border border-zinc-300 !bg-white p-2 text-sm font-bold !text-zinc-950">Refresh payment status</button>
+        </> : <><p className="mt-4 font-bold text-amber-800">Payment is already recorded. Refresh this application to recover its receipt. Do not take payment again.</p><button type="button" onClick={()=>void loadDetail().catch(e=>setError(String(e.message||e)))} className="mt-3 w-full rounded-xl border !bg-white p-3 font-bold !text-zinc-950">REFRESH PAYMENT STATUS</button></>}
+        {error && <p role="alert" aria-live="assertive" className="mt-4 rounded-xl border border-red-500 bg-red-50 p-3 font-bold text-red-800">{error}</p>}
+      </div>
+    </div>;
   }
 
   return (
@@ -859,7 +970,7 @@ export default function StaffMembershipReviewModal({
                 <p className="mt-2 text-sm font-semibold text-zinc-700">
                   Compare each participant with their ID, resolve existing-member matches,
                   verify student and guardian details where applicable, and confirm the membership dates.
-                  Card assignment, printing and payment follow after confirming this review.
+                  Card assignment, payment and printing follow after confirming this review.
                 </p>
               </section>
             )}
@@ -1071,7 +1182,7 @@ export default function StaffMembershipReviewModal({
                           }
                         />
                       )}
-                      {participant.under18AtSubmission && application.printConfirmedAt && (
+                      {participant.under18AtSubmission && (!legacyOffline || application.printConfirmedAt) && (
                         <>
                           <Check
                             label="Guardian present verified"
@@ -1080,13 +1191,13 @@ export default function StaffMembershipReviewModal({
                               updateParticipant(index, "guardianPresentVerified", checked)
                             }
                           />
-                          <Check
+                          {legacyOffline && <Check
                             label="Guardian co-sign verified"
                             checked={participantForm.guardianCosignVerified}
                             onChange={(checked) =>
                               updateParticipant(index, "guardianCosignVerified", checked)
                             }
-                          />
+                          />}
                         </>
                       )}
                     </div>
@@ -1094,7 +1205,7 @@ export default function StaffMembershipReviewModal({
 
                   {participant.under18AtSubmission && !application.printConfirmedAt && (
                     <p className="mt-3 text-sm font-semibold text-violet-800">
-                      Print the application first. Once the guardian has attended and signed it, confirm attendance and co-signing here before payment.
+                      {legacyOffline ? "Print the application first. Once the guardian has attended and signed it, confirm attendance and co-signing here before payment." : "Confirm guardian attendance before payment. Guardian co-signature is confirmed after the paid form is printed."}
                     </p>
                   )}
 
@@ -1307,8 +1418,8 @@ export default function StaffMembershipReviewModal({
                   </label>
                 </div>
 
-                {Boolean(discountPreview?.extensionMonths) && (
-                  <p className="mt-3 rounded-xl bg-white p-3 text-sm font-black text-emerald-800">+{discountPreview?.extensionMonths} free months · New expiry: {formatEuropeanDate(discountPreview?.extendedExpiryDate || "")}</p>
+                {Boolean(discountPreview?.extensionMonths || discountPreview?.extensionDays) && (
+                  <p className="mt-3 rounded-xl bg-white p-3 text-sm font-black text-emerald-800">{voucherExtensionLabel(discountPreview?.extensionMonths, discountPreview?.extensionDays)} · New expiry: {formatEuropeanDate(discountPreview?.extendedExpiryDate || "")}</p>
                 )}
                 {discountPreview?.requiresVerification ? (
                   <StaffVoucherApprovalStatus
@@ -1375,7 +1486,7 @@ export default function StaffMembershipReviewModal({
                     }
                     className="w-full rounded-2xl bg-emerald-700 px-5 py-3 text-sm font-black text-white disabled:opacity-40"
                   >
-                    {acting ? "Activating…" : "PAYMENT RECEIVED — ACTIVATE"}
+                    {acting ? (legacyOffline ? "Activating…" : "Recording payment…") : legacyOffline ? "PAYMENT RECEIVED — ACTIVATE" : "PAYMENT RECEIVED & PRINT"}
                   </button>
                 </form>
               </section>
@@ -1394,29 +1505,30 @@ export default function StaffMembershipReviewModal({
               {!needsReview && !allReady && (
                 <p className="mb-3 text-xs font-bold text-amber-700">
                   Complete the required verification and card action for every participant
-                  before printing. A missing photo does not block activation.
+                  before payment. A missing photo does not block activation.
                 </p>
               )}
-              {!needsReview && allReady && !application.printConfirmedAt && (
+              {!needsReview && legacyOffline && allReady && !application.printConfirmedAt && (
                 <p className="mb-3 text-xs font-bold text-orange-700">
                   Next step: print the membership form and confirm it was printed. Payment stays locked until this is done.
                 </p>
               )}
-              {!needsReview && application.printConfirmedAt && !guardianSignoffReady && (
+              {!needsReview && legacyOffline && application.printConfirmedAt && !guardianSignoffReady && (
                 <p className="mb-3 text-xs font-bold text-violet-800">
                   The form has been printed. Verify guardian attendance and co-signing before payment.
                 </p>
               )}
-              {!needsReview && application.printConfirmedAt && guardianSignoffReady && (
+              {!needsReview && legacyOffline && application.printConfirmedAt && guardianSignoffReady && (
                 <p className="mb-3 text-xs font-bold text-emerald-700">
                   Membership form printed ✓ · Payment is now available.
                 </p>
               )}
+              {!needsReview && !legacyOffline && allReady && <p className="mb-3 text-xs font-bold text-emerald-700">Next: record payment, print the paid form, then confirm signatures and activate.</p>}
               {needsReview ? (
                 <>
                   <p className="mb-3 text-sm font-bold text-orange-800">
                     {reviewReady
-                      ? "Confirm review to continue to card verification and printing. Guardian signature verification follows printing."
+                      ? "Confirm review to continue to card verification and payment. Guardian signature verification follows printing."
                       : "Verify ID, eligibility and guardian details, and resolve any existing-member match before confirming."}
                   </p>
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -1439,7 +1551,7 @@ export default function StaffMembershipReviewModal({
                   </div>
                 </>
               ) : (
-              <div className="grid gap-3 sm:grid-cols-4">
+              <div className={`grid gap-3 ${legacyOffline?"sm:grid-cols-4":"sm:grid-cols-3"}`}>
                 <button
                   type="button"
                   onClick={() => openScan()}
@@ -1448,18 +1560,18 @@ export default function StaffMembershipReviewModal({
                 >
                   <Barcode className="h-5 w-5" /> SCAN CARD
                 </button>
-                <button
+                {legacyOffline && <button
                   type="button"
                   onClick={() => void openPrint()}
                   disabled={!allReady || acting || saving}
                   className="inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-zinc-950 bg-white px-4 py-3 text-sm font-black text-zinc-950 disabled:cursor-not-allowed disabled:opacity-35"
                 >
                   <Printer className="h-5 w-5" /> {application.printConfirmedAt ? "PRINTED ✓" : "PRINT MEMBERSHIP"}
-                </button>
+                </button>}
                 <button
                   type="button"
-                  onClick={() => setPaymentPrompt(true)}
-                  disabled={!allReady || !guardianSignoffReady || !application.printConfirmedAt || acting || saving}
+                  onClick={() => void openPaymentPrompt()}
+                  disabled={!allReady || (legacyOffline ? !guardianSignoffReady || !application.printConfirmedAt : !guardianPaymentReady) || acting || saving}
                   className="inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-700 px-4 py-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-35"
                 >
                   <CreditCard className="h-5 w-5" /> PAYMENT RECEIVED

@@ -1,4 +1,5 @@
 "use client";
+import { voucherExtensionLabel } from "@/lib/voucherDurationCore";
 
 import { formatEuropeanDate, formatEuropeanDateTime } from "@/lib/europeanDate";
 
@@ -67,8 +68,11 @@ export type PrintableApplication = {
   discountCode: string | null;
   discountPercentage: number | null;
   voucherExtensionMonths?: number;
+  voucherExtensionDays?: number;
   discountAmountCents: number | null;
   finalAmountCents: number | null;
+  paymentReceiptId?: string | null;
+  paidPrintConfirmedAt?: string | null;
   paymentMethod: string | null;
   paymentOtherText: string | null;
   paymentStaffName: string | null;
@@ -181,10 +185,14 @@ export default function MembershipA4Sheet({
   application,
   participant,
   measurement = false,
+  updatedCopyAt,
+  legacyCopy = false,
 }: {
   application: PrintableApplication;
   participant: PrintableParticipant;
   measurement?: boolean;
+  updatedCopyAt?: string;
+  legacyCopy?: boolean;
 }) {
   // Preserve historical snapshots. New applications record consent for all under-18
   // applicants and store the under-16 supervision sentence per participant.
@@ -208,7 +216,7 @@ export default function MembershipA4Sheet({
       : application.paymentMethod;
   const discount = [
     application.discountPercentage ? `${application.discountPercentage}% (${money(application.discountAmountCents, application.currency)})` : "No price discount",
-    application.voucherExtensionMonths ? `+${application.voucherExtensionMonths} free months` : "",
+    voucherExtensionLabel(application.voucherExtensionMonths, application.voucherExtensionDays),
     application.discountCode || "",
   ].filter(Boolean).join(" · ");
   const address = [
@@ -286,13 +294,13 @@ export default function MembershipA4Sheet({
         <header className="bgm-print-header">
           <div>
             <div className="bgm-print-brand">BestGymsMalta</div>
-            <div className="bgm-print-title">Membership Application</div>
-            <div className="bgm-print-subtle">Final reviewed member record</div>
+            <div className="bgm-print-title">{legacyCopy ? "Membership Record — Legacy" : "Membership Application"}</div>
+            <div className="bgm-print-subtle">{updatedCopyAt ? `Updated Copy — ${formatEuropeanDateTime(updatedCopyAt)}` : "Final reviewed member record"}</div>
           </div>
           <div className="bgm-print-ref">
-            <div className="bgm-print-label">Application reference</div>
+            <div className="bgm-print-label">{legacyCopy ? "Member reference" : "Application reference"}</div>
             <strong>{application.applicationReference}</strong>
-            <div className="bgm-print-subtle">Submitted {formatDateTime(application.submittedAt)}</div>
+            {!legacyCopy && <div className="bgm-print-subtle">Submitted {formatDateTime(application.submittedAt)}</div>}
             <div className="bgm-print-subtle">{application.enrollmentGymName}</div>
           </div>
         </header>
@@ -327,18 +335,18 @@ export default function MembershipA4Sheet({
             <Info label="Duration" value={application.durationKey.replaceAll("_", " ")} />
             <Info label="Start date" value={formatEuropeanDate(application.startDate)} />
             <Info label="Expiry date" value={formatEuropeanDate(application.expiryDate)} />
-            <Info label="Application" value={application.kind === "renewal" ? "Renewal" : "New membership"} />
+            <Info label="Application" value={legacyCopy ? "Legacy record" : application.kind === "renewal" ? "Renewal" : "New membership"} />
             {application.kind === "renewal"
               ? <Info label="Previous Exp Date" value={formatEuropeanDate(participant.previousExpiryDate || "")} />
-              : <Info label="Status" value={application.status} />}
+              : <Info label="Status" value={application.status === "paid_pending_signature" ? "Paid — awaiting signature" : application.status} />}
           </div>
         </section>
 
         <section className="bgm-print-section">
-          <div className="bgm-section-title">Payment</div>
+          <div className="bgm-section-title">{legacyCopy ? "Historical payment not available" : "Payment"}</div>
           <div className="bgm-print-grid bgm-print-grid-4">
             <Info label="Base price" value={money(application.basePriceCents, application.currency)} />
-            <Info label="Discount" value={discount} />
+            <Info label="Discount" value={legacyCopy ? null : discount} />
             <Info label="Final total" value={money(application.finalAmountCents ?? application.basePriceCents, application.currency)} />
             <Info label="Payment method" value={paymentMethod} />
             <Info label="Payment staff" value={application.paymentStaffName || application.activationStaffName} />
@@ -349,7 +357,7 @@ export default function MembershipA4Sheet({
         </section>
 
         <section className="bgm-print-section">
-          <div className="bgm-section-title">Verification</div>
+          <div className="bgm-section-title">{updatedCopyAt ? "Original enrolment verification (not a new verification)" : "Verification"}</div>
           <div className="bgm-verification">
             <VerificationRow label="ID / passport verified" checked={participant.idVerified} />
             {application.membershipType === "student" && (
@@ -408,7 +416,7 @@ export default function MembershipA4Sheet({
             </div>
           ) : (
             <div className="bgm-print-subtle">
-              Historical declaration snapshot was not recorded on this application.
+              {legacyCopy ? "Original enrolment form, payment and declarations are unavailable. This is a record of available membership details only." : "Historical declaration snapshot was not recorded on this application."}
             </div>
           )}
         </section>
@@ -426,7 +434,7 @@ export default function MembershipA4Sheet({
 
         <footer className="bgm-print-footer">
           <span>{application.applicationReference} · Participant {participant.participantOrder}</span>
-          <span>BestGymsMalta · Historical application record</span>
+          <span>BestGymsMalta · {updatedCopyAt ? "Updated details copy" : "Historical application record"}</span>
         </footer>
       </article>
     </>

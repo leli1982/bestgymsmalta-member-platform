@@ -21,7 +21,7 @@ test("student voucher reimbursement is card income for new memberships without d
   assert.equal(totals.grossCents, 90000, "voucher reimbursement is already inside membership Card sales");
 });
 
-test("voucher reimbursement never flows into renewals", () => {
+test("voucher reimbursement is included once in renewal card income", () => {
   const totals = calculateEndOfDayTotals([{
     applicationKind: "renewal",
     paymentMethod: "card",
@@ -29,9 +29,11 @@ test("voucher reimbursement never flows into renewals", () => {
     discountCodeSnapshot: "STUDENT VOUCHER",
     discountReimbursementCentsSnapshot: 30000,
   }], [], []);
-  assert.equal(totals.renewals.cardCents, 5000);
-  assert.equal(totals.voucherReimbursementCents, 0);
-  assert.equal(totals.vouchers.length, 0);
+  assert.equal(totals.renewals.cardCents, 35000);
+  assert.equal(totals.voucherReimbursementCents, 30000);
+  assert.equal(totals.vouchers.length, 1);
+  assert.equal(totals.vouchers[0].quantity, 1);
+  assert.equal(totals.grossCents, 35000);
 });
 
 test("cash/card/other, bar and expenses combine into final End of Day total", () => {

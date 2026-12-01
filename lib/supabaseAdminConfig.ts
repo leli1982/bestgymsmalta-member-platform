@@ -6,6 +6,16 @@ type SupabaseAdminEnvironment = {
 
 const TEST_SUPABASE_URL = "https://vlvyqdjhzdcxatilbdiv.supabase.co";
 const TEST_ONLY_PREVIEW_BRANCHES = new Set([
+  "test/production-baseline-20261126",
+  "fix/renewal-preselected-duration-20261201",
+  "fix/renewal-navigation-cache-20261201",
+  "fix/renewal-payment-card-credential-20261201",
+  "feature/payment-print-sign-activate-v3-20261130",
+  "fix/member-bottom-nav-community-20261130",
+  "fix/voucher-months-days-20261130",
+  "feature/updated-membership-copy-20261130",
+  "feature/decimal-vouchers-standalone-20261130",
+  "fix/eod-card-closing-display-20261130",
   "feature/tablet-enrollment-membership-settings",
   "feature/launch-member-reconciliation",
   "feature/protected-developer-account",

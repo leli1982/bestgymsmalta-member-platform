@@ -56,6 +56,7 @@ export async function GET(
     }
 
     const printableApplication = await loadPrintableMembershipApplication(applicationId);
+    if (application.status === "paid_pending_signature" && !printableApplication.paymentReceiptId) return NextResponse.json({error:"Paid receipt could not be verified. Do not print yet."},{status:409});
     const auditResult = await supabase.from("bgm_audit_log").insert({
       system_user_id: auth.context.systemUserId,
       context_gym_id: application.enrollment_gym_id,

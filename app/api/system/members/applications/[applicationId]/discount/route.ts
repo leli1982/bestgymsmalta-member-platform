@@ -3,7 +3,7 @@ import {
   discountAmountCents,
   normalizeDiscountCode,
 } from "@/lib/membershipSettingsCore";
-import { buildVoucherQuote, effectiveVoucherExtension, extendVoucherExpiry, isVoucherEligible, type VoucherApplication, type VoucherTerms } from "@/lib/voucherDurationCore";
+import { buildVoucherQuote, effectiveVoucherExtension, effectiveVoucherDays, extendVoucherExpiry, isVoucherEligible, type VoucherApplication, type VoucherTerms } from "@/lib/voucherDurationCore";
 import { todayMaltaDate } from "@/lib/maltaDate";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireSystemPermission } from "@/lib/systemAuth";
@@ -112,13 +112,16 @@ export async function POST(
     const discountResult = await supabase
       .from("bgm_discount_codes")
       .select(
-        "id, code, percentage, active, valid_from, valid_until, max_uses, successful_uses, requires_verification, reimbursement_value_cents, extension_months, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_valid_from, bonus_valid_until"
+        "id, code, percentage, active, valid_from, valid_until, max_uses, successful_uses, requires_verification, reimbursement_value_cents, extension_months, extension_days, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_days, bonus_valid_from, bonus_valid_until"
       )
       .eq("code", code)
       .maybeSingle();
 
     if (discountResult.error) throw discountResult.error;
     const discount = discountResult.data;
+    const reservation = discount ? await supabase.from("bgm_pending_voucher_reservations").select("reserved_uses").eq("voucher_id",discount.id).maybeSingle() : null;
+    if (reservation?.error) throw reservation.error;
+    const reservedUses = Number(reservation?.data?.reserved_uses || 0);
     const today = todayMaltaDate();
 
     if (
@@ -127,7 +130,7 @@ export async function POST(
       (discount.valid_from && today < discount.valid_from) ||
       (discount.valid_until && today > discount.valid_until) ||
       (discount.max_uses !== null &&
-        discount.successful_uses >= discount.max_uses)
+        discount.successful_uses + reservedUses >= discount.max_uses)
     ) {
       return NextResponse.json(
         { error: "Discount code is unavailable." },
@@ -141,11 +144,12 @@ export async function POST(
       return NextResponse.json({ error: "Discount code is not eligible for this membership." }, { status: 409 });
     }
     const extensionMonths = context.duration_key === "1_session" ? 0 : effectiveVoucherExtension(terms, today);
-    if (extensionMonths > 0 && !context.expiry_date) {
+    const extensionDays = context.duration_key === "1_session" ? 0 : effectiveVoucherDays(terms, today);
+    if ((extensionMonths > 0 || extensionDays > 0) && !context.expiry_date) {
       return NextResponse.json({ error: "Confirm the membership expiry date before applying this voucher." }, { status: 409 });
     }
     const voucherQuote = buildVoucherQuote(terms, context, today);
-    const extendedExpiryDate = context.expiry_date ? extendVoucherExpiry(context.expiry_date, extensionMonths) : null;
+    const extendedExpiryDate = context.expiry_date ? extendVoucherExpiry(context.expiry_date, extensionMonths, extensionDays) : null;
     const amount = discount.percentage === 0 ? 0 : discountAmountCents(basePriceCents, discount.percentage);
     const finalAmount = Math.max(basePriceCents - amount, 0);
 
@@ -193,6 +197,7 @@ export async function POST(
       requiresVerification: discount.requires_verification === true,
       approvalStatus,
       extensionMonths,
+      extensionDays,
       extendedExpiryDate,
       voucherQuote,
     });

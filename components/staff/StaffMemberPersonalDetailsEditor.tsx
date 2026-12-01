@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import StaffRegistrationPhotoControls from "@/components/staff/StaffRegistrationPhotoControls";
-import { ArrowLeft, CreditCard, Save, ShieldCheck } from "lucide-react";
+import { ArrowLeft, CreditCard, Printer, Save, ShieldCheck } from "lucide-react";
 import { STAFF_PERSONAL_DETAIL_FIELDS, type StaffPersonalDetails } from "@/lib/staffMemberPersonalDetailsCore";
 
 type MemberRecord = {
@@ -145,7 +145,7 @@ export default function StaffMemberPersonalDetailsEditor({ memberId }: { memberI
                 </label>)}
             </div>
             {error && <p role="alert" aria-live="assertive" className="mt-5 rounded-xl border-2 border-red-500 bg-red-50 p-4 text-sm font-black text-red-900">{error}</p>}
-            {message && <p role="status" className="mt-5 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm font-bold text-emerald-800">{message}</p>}
+            {message && <div className="mt-5 rounded-xl border border-emerald-300 bg-emerald-50 p-4"><p role="status" className="text-sm font-bold text-emerald-800">{message}</p>{!changed && !photo && !saving && <div className="mt-3 flex flex-wrap gap-2"><a href={`/staff/members/${encodeURIComponent(memberId)}/updated-form`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl !bg-zinc-950 px-4 py-3 font-black !text-white"><Printer className="h-5 w-5"/> PRINT UPDATED MEMBERSHIP FORM</a><a href="/staff" className="rounded-xl border border-zinc-300 !bg-white px-4 py-3 font-black !text-zinc-950">CLOSE</a></div>}</div>}
             <button type="submit" disabled={saving || (!changed && !photo)} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#ffb400] px-5 py-4 text-base font-black text-zinc-950 disabled:cursor-not-allowed disabled:opacity-40">
               <Save className="h-5 w-5" /> {saving ? "SAVING…" : "SAVE CHANGES"}
             </button>

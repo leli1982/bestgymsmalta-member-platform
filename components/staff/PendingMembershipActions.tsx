@@ -1,4 +1,5 @@
 "use client";
+import { voucherExtensionLabel } from "@/lib/voucherDurationCore";
 
 import { useEffect, useState } from "react";
 import { formatEuropeanDate } from "@/lib/europeanDate";
@@ -49,6 +50,7 @@ export default function PendingMembershipActions() {
     requiresVerification?: boolean;
     approvalStatus?: VoucherApprovalStatus;
     extensionMonths?: number;
+    extensionDays?: number;
     extendedExpiryDate?: string | null;
     voucherQuote?: unknown;
   }>>({});
@@ -354,8 +356,8 @@ export default function PendingMembershipActions() {
                     </div>
                   </label>
 
-                  {Boolean(discountPreviews[application.id]?.extensionMonths) && (
-                    <p className="mt-3 rounded-xl bg-white p-3 text-sm font-black text-emerald-800">+{discountPreviews[application.id].extensionMonths} free months · New expiry: {formatEuropeanDate(discountPreviews[application.id].extendedExpiryDate || "")}</p>
+                  {Boolean(discountPreviews[application.id]?.extensionMonths || discountPreviews[application.id]?.extensionDays) && (
+                    <p className="mt-3 rounded-xl bg-white p-3 text-sm font-black text-emerald-800">{voucherExtensionLabel(discountPreviews[application.id].extensionMonths, discountPreviews[application.id].extensionDays)} · New expiry: {formatEuropeanDate(discountPreviews[application.id].extendedExpiryDate || "")}</p>
                   )}
                   {discountPreviews[application.id]?.requiresVerification ? (
                     <StaffVoucherApprovalStatus

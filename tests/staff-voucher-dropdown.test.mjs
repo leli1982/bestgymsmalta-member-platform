@@ -21,8 +21,9 @@ test("voucher options are authorized, read-only and reflect current validity", (
   assert.match(optionsRoute, /todayMaltaDate\(\)/);
   assert.match(optionsRoute, /voucher\.valid_from <= today/);
   assert.match(optionsRoute, /voucher\.valid_until >= today/);
-  assert.match(optionsRoute, /voucher\.successful_uses < voucher\.max_uses/);
-  assert.match(optionsRoute, /requiresVerification: requires_verification/);
+  assert.match(optionsRoute, /from\("bgm_pending_voucher_reservations"\)/);
+  assert.match(optionsRoute, /voucher\.successful_uses \+ reservedUses < voucher\.max_uses/);
+  assert.match(optionsRoute, /requiresVerification: voucher\.requires_verification/);
   assert.match(dropdown, /voucher\.requiresVerification/);
   assert.doesNotMatch(optionsRoute, /\.(?:insert|update|upsert|delete|rpc)\(/);
 });
@@ -57,7 +58,9 @@ test("unchanged server validation, activation and EOD reimbursement paths remain
   assert.match(discountPreview, /discount\.max_uses !== null/);
   assert.match(activation, /p_discount_code: discountCode \|\| null/);
   assert.match(endOfDay, /row\.discountReimbursementCentsSnapshot/);
-  assert.match(endOfDay, /memberships\.cardCents \+= reimbursement/);
+  assert.match(endOfDay, /const target = kind === "renewal" \? renewals : memberships/);
+  assert.match(endOfDay, /if \(kind === "new" \|\| kind === "renewal"\)/);
+  assert.match(endOfDay, /target\.cardCents \+= reimbursement/);
   assert.match(endOfDay, /voucherReimbursementCents \+= reimbursement/);
   assert.match(endOfDay, /row\.discountCodeSnapshot/);
 });
