@@ -34,7 +34,10 @@ try {
   await context.route("**/api/gyms", route => route.fulfill({ json: {
     gyms: [{ id: "gym-one", name: "Birkirkara", status: "active" }],
   } }));
-  await context.route("**/api/system/members/available-prices", route => route.fulfill({ json: {
+  await context.route("**/api/system/members/available-prices", async route => {
+    // Force the initial empty price state to render before rates arrive.
+    await new Promise(resolve => setTimeout(resolve, 300));
+    return route.fulfill({ json: {
     catalogVersionId: "catalog-test",
     entries: [
       { membershipType: "single", durationKey: "1_month", amountCents: 5000 },
@@ -43,15 +46,24 @@ try {
     guardianDeclaration: { id: "guardian-v3-test", versionNo: 3,
       body: "Parent / Guardian Declaration. The guardian consents to this renewal.",
       contentSha256: "guardian-test-hash" },
-  } }));
-  await context.route("**/api/system/members/search**", route => route.fulfill({ json: {
+  } }); });
+  await context.route("**/api/system/members/search**", route => {
+    const query = new URL(route.request().url()).searchParams.get("q");
+    if (query === "BGMTESTACTIVE") return route.fulfill({ json: {
+      candidates: [{ id: "existing-active-test", memberNumber: "BGMTESTACTIVE",
+        fullName: "Fictional Active Adult", firstName: "Fictional", lastName: "Active Adult",
+        status: "active", membershipExpiry: "2099-12-01", dateOfBirth: "1990-01-01",
+        mobile: "79000000", email: "active@example.test" }],
+      hasMore: false,
+    } });
+    return route.fulfill({ json: {
     candidates: [{ id: "existing-minor-test", memberNumber: "BGMTESTMINOR",
       fullName: "Fictional Minor", firstName: "Fictional", lastName: "Minor",
       status: "expired", membershipExpiry: "2026-09-01", mobile: "79000001",
       phone: "79000001", email: "minor@example.test", addressLine1: "Test Street",
       town: "Mosta", idNumber: "TESTMINOR01", dateOfBirth: "2013-02-07",
       nextOfKin: "Fictional Guardian", officialPhotoPath: null }],
-  } }));
+  } }); });
   await context.route("**/api/system/members/enroll", route => {
     if (route.request().method() !== "POST") return route.fulfill({ status: 405 });
     submitted = route.request().postDataJSON();
@@ -59,6 +71,21 @@ try {
   });
   page = await context.newPage();
   page.on("pageerror", err => errors.push(err.message));
+  // Reproduce the reported deep link: an active existing member is preselected
+  // before the staff member touches the duration field. No save or payment.
+  await page.goto(origin + "/staff/members/enroll?kind=renewal&memberNumber=BGMTESTACTIVE");
+  await page.getByText("Confirmed existing member", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Duration").inputValue(), "1_month");
+  assert.equal(await page.getByLabel("Starting Date").inputValue(), "02/12/2099");
+  assert.equal(await page.getByLabel("Expiry Date").inputValue(), "02/01/2100");
+  assert.deepEqual(errors, [], "Active preselected renewal must not crash on initial pricing load");
+  await page.getByRole("button", { name: "Remove selection" }).click();
+  await page.getByPlaceholder("Member number, name, ID number, mobile or email").fill("BGMTESTACTIVE");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByText("Use for renewal", { exact: true }).click();
+  await page.getByText("Confirmed existing member", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Starting Date").inputValue(), "02/12/2099");
+  assert.deepEqual(errors, [], "Manual renewal selection must remain safe");
   await page.goto(origin + "/staff/members/enroll?kind=renewal&memberNumber=BGMTESTMINOR");
   await page.getByText("Confirmed existing member", { exact: true }).waitFor();
   await page.getByLabel("Membership Type").selectOption("student");
