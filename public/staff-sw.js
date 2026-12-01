@@ -167,6 +167,31 @@ self.addEventListener("fetch", (event) => {
 
   if (url.pathname.startsWith("/api/")) return;
 
+  // Renew is an online operation. Bypass stale HTTP navigation responses
+  // and retry a transient not-found once, as a manual refresh would do.
+  // Never save a failed renewal document to the offline shell.
+  if (request.mode === "navigate" &&
+      url.pathname === "/staff/members/enroll" &&
+      url.searchParams.get("kind") === "renewal") {
+    event.respondWith((async () => {
+      try {
+        let response = await fetch(request, { cache: "no-store" });
+        if (response.status === 404) {
+          response = await fetch(request, { cache: "reload" });
+        }
+        // Renewal pages can contain a member number in the URL. Keep the
+        // existing generic offline shell rather than caching this deep link.
+        return response;
+      } catch {
+        const shell = await caches.match("/staff/members/enroll");
+        if (shell?.ok) return shell;
+        const offline = await caches.match("/staff/offline");
+        return offline?.ok ? offline : Response.error();
+      }
+    })());
+    return;
+  }
+
   if (request.mode === "navigate" && url.pathname.startsWith("/staff")) {
     event.respondWith(
       fetch(request)
