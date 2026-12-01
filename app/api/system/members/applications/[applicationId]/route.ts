@@ -412,6 +412,8 @@ export async function GET(
             matchedMemberStatus: matchedMember?.status || null,
             matchedMembershipExpiry: matchedMember?.membership_expiry || null,
             reservedBarcode: reservedCard?.barcode_value || null,
+            // Keep the display fallback separate from the actual credential used by the payment RPC.
+            currentCredentialBarcode: activeCard?.barcode_value ?? null,
             currentBarcode:
               activeCard?.barcode_value || existingMember?.member_number || null,
             cardVerified: Boolean(participant.renewal_card_verified_at),
