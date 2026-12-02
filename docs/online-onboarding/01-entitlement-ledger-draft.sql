@@ -48,7 +48,7 @@ create table public.bgm_online_application_requests (
   access_gym_id text references public.bgm_gyms(id),
   participant_payload jsonb not null,
   declaration_snapshot jsonb not null,
-  status text not null default 'submitted' check(status in ('submitted','verified','prepared','printed','activated','cancelled','disputed')),
+  status text not null default 'submitted' check(status in ('submitted','verified','prepared','printed','signed','activated','cancelled','disputed')),
   revision bigint not null default 0 check(revision>=0),
   created_at timestamptz not null default clock_timestamp(),
   check (order_reference=public.bgm_online_order_reference(order_reference)),
