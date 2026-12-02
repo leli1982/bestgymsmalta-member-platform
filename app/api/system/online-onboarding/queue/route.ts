@@ -11,7 +11,7 @@ export async function GET(request:NextRequest){
     const db=getSupabaseAdmin();
     // Never use a caller-provided gym ID for staff authorization.
     let query=db.from("bgm_online_application_requests").select("application_id,order_reference,enrollment_gym_id,membership_type,duration_key,access_scope,participant_payload,status,created_at,revision")
-      .in("status",["submitted","verified","printed","disputed"]).order("created_at",{ascending:true}).order("application_id").limit(100);
+      .in("status",["submitted","verified","prepared","printed","disputed"]).order("created_at",{ascending:true}).order("application_id").limit(100);
     if(!auth.isSuperAdmin)query=query.eq("enrollment_gym_id",auth.gymId!);
     const result=await query;
     if(result.error)return reply({error:"Online waiting list unavailable."},503);
