@@ -6,6 +6,11 @@ type Item={applicationId:string;orderReference:string;gymId:string;membershipTyp
 export default function OnlineWaitingList(){
  const [items,setItems]=useState<Item[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState("");
  const [canVerify,setCanVerify]=useState(false),[gyms,setGyms]=useState<{id:string;name:string}[]>([]),[selected,setSelected]=useState<string|null>(null),[message,setMessage]=useState("");
+ const [issuing,setIssuing]=useState<string|null>(null);
+ async function issuePrint(item:Item){
+  if(issuing)return;setIssuing(item.applicationId);setError("");
+  try{const r=await fetch("/api/system/online-onboarding/print",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"issue",applicationId:item.applicationId,revision:item.revision})});const data=await r.json();if(!r.ok||data.ok!==true)throw new Error(data.error||"Could not issue print.");window.location.assign("/staff/online-memberships/print/"+encodeURIComponent(data.printId));}catch(e){setError(e instanceof Error?e.message:"Could not issue print.");}finally{setIssuing(null);}
+ }
  const load=useCallback(async()=>{setLoading(true);setError("");try{const r=await fetch("/api/system/online-onboarding/queue",{cache:"no-store",credentials:"same-origin"});const data=await r.json();if(!r.ok)throw new Error(data.error||"Could not load online waiting list.");setItems(data.items||[]);setCanVerify(data.canVerify===true);setGyms(data.gyms||[]);}catch(e){setItems([]);setCanVerify(false);setError(e instanceof Error?e.message:"Could not load online waiting list.");}finally{setLoading(false);}},[]);
  useEffect(()=>{void load();},[load]);
  return <main className="min-h-screen bg-zinc-100 p-4 text-zinc-950 sm:p-8"><div className="mx-auto max-w-5xl space-y-4">
@@ -18,8 +23,9 @@ export default function OnlineWaitingList(){
  {canVerify&&selected===item.applicationId&&item.status==="submitted"&&<OnlineOrderVerification key={item.applicationId} item={item} gyms={gyms} onClose={()=>setSelected(null)} onDone={()=>{setSelected(null);setMessage("Purchase verified and membership reserved. No payment recorded.");void load();}}/>}
  {canVerify&&item.status==="verified"&&selected!==item.applicationId&&<button type="button" className="mt-3 rounded-lg bg-[#ffb400] px-4 py-2 font-black" onClick={()=>{setSelected(item.applicationId);setMessage("");}}>Review & prepare membership</button>}
  {canVerify&&item.status==="verified"&&selected===item.applicationId&&<OnlineReceptionPreparation key={item.applicationId} applicationId={item.applicationId} onClose={()=>setSelected(null)} onDone={()=>{setSelected(null);setMessage("Reception preparation saved. Membership not activated; no payment recorded.");void load();}}/>}
- {item.status==="prepared"&&<p className="mt-3 text-sm font-semibold">Prepared — awaiting print and activation workflow.</p>}
+ {canVerify&&["prepared","printed","signed"].includes(item.status)&&<button type="button" disabled={!!issuing} onClick={()=>void issuePrint(item)} className="mt-3 rounded-lg bg-[#ffb400] px-4 py-2 font-black disabled:opacity-50">{issuing===item.applicationId?"Preparing form…":item.status==="prepared"?"Print membership form":"Open / reprint current form"}</button>}
+ {item.status==="signed"&&<p className="mt-3 text-sm font-semibold">Signed — awaiting final activation.</p>}
  </article>)}
  {!loading&&!error&&items.length===100&&<p className="text-sm">Showing the first 100 open applications.</p>}
- <p className="text-sm text-zinc-500">Preparation checks candidate cards without assigning them in the main system. Printing and final activation are not yet available.</p></div></main>;
+ <p className="text-sm text-zinc-500">Print and signature confirmation do not activate the membership or collect payment. Final activation remains locked.</p></div></main>;
 }
