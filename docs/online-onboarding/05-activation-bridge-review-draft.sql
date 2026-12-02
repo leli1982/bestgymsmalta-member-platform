@@ -110,6 +110,17 @@ declare
 begin
  select * into u from public.bgm_system_users where id=p_actor and active=true;
  if not found or u.role<>'gym_staff' or u.is_super_admin then raise exception 'Enrollment gym staff required.'; end if;
+ -- Read-only idempotent retry may return a previously completed membership
+ -- even when new online processing has been disabled.
+ select * into prior from public.bgm_online_completions where application_id=p_application_id and gym_id=u.gym_id;
+ if found then
+   return jsonb_build_object('applicationId',prior.application_id,'membershipId',prior.membership_id,'members',prior.members,
+     'completedAt',prior.completed_at,'idempotent',true,'amountToCollectCents',0);
+ end if;
+ -- Settings lock first, then application, order, entitlement and shared keys.
+ if not exists(select 1 from public.bgm_online_activation_safety where singleton and integration_ready)
+ then raise exception 'Final shared membership activation is not released.'; end if;
+ perform public.bgm_online_require_enabled(u.gym_id);
  select * into a from public.bgm_online_application_requests where application_id=p_application_id for update;
  if not found or a.enrollment_gym_id is distinct from u.gym_id then raise exception 'Application unavailable at this gym.'; end if;
  select * into prior from public.bgm_online_completions where application_id=a.application_id;
@@ -117,10 +128,6 @@ begin
    return jsonb_build_object('applicationId',a.application_id,'membershipId',prior.membership_id,'members',prior.members,
      'completedAt',prior.completed_at,'idempotent',true,'amountToCollectCents',0);
  end if;
- -- Engineering gate is deliberately locked. No application role may open it.
- if not exists(select 1 from public.bgm_online_activation_safety where singleton and integration_ready)
- then raise exception 'Final shared membership activation is not released.'; end if;
- perform public.bgm_online_require_enabled(u.gym_id);
  if a.status<>'signed' then raise exception 'Signed membership agreement required.'; end if;
  perform pg_advisory_xact_lock(hashtextextended('bgm-online-order:'||a.order_reference,0));
  select * into e from public.bgm_online_entitlements where application_id=a.application_id and redeemed_at is null for update;
@@ -202,7 +209,7 @@ begin
   path:=p_photo_paths->>(n-1);
   insert into public.bgm_members(full_name,first_name,last_name,email,phone,status,enrollment_date,membership_period,membership_expiry,
     address_line_1,address_line_2,town,postcode,id_number,date_of_birth,next_of_kin,enrollment_gym_id,official_photo_path,access_scope,access_gym_id)
-  values(btrim(person->>'firstName'||' '||person->>'lastName'),btrim(person->>'firstName'),btrim(person->>'lastName'),
+  values(btrim((person->>'firstName')||' '||(person->>'lastName')),btrim(person->>'firstName'),btrim(person->>'lastName'),
     nullif(lower(btrim(person->>'email')),''),nullif(btrim(person->>'phone'),''),'active',today,e.duration_key,pr.expires_on,
     nullif(btrim(person->>'addressLine1'),''),nullif(btrim(person->>'addressLine2'),''),nullif(btrim(person->>'town'),''),nullif(btrim(person->>'postcode'),''),
     nullif(btrim(person->>'idNumber'),''),(person->>'dateOfBirth')::date,nullif(btrim(person->>'nextOfKin'),''),a.enrollment_gym_id,path,e.access_scope,e.access_gym_id)

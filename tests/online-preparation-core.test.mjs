@@ -33,3 +33,11 @@ test("photo header requires a WebP container",()=>{
  assert.equal(validWebpHeader(new Uint8Array(Buffer.from("RIFF0000WEBPVP8 "))),true);
  assert.equal(validWebpHeader(new Uint8Array(Buffer.from("not an image file"))),false);
 });
+
+test("guardian requirement remains tied to submission date across eighteenth birthday",()=>{
+ const applicant={idNumber:"TEST-BIRTHDAY",dateOfBirth:"2008-12-03",guardian:{fullName:"Fictional guardian"}};
+ const app={membershipType:"single",participants:[applicant]};
+ const reviewed={...base,participants:[{...person,guardianPresent:true}]};
+ assert.equal(parseOnlinePreparation(reviewed,app,"2026-12-02").participants[0].under18,true);
+ assert.throws(()=>parseOnlinePreparation(base,app,"2026-12-02"));
+});

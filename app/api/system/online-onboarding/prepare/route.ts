@@ -13,7 +13,7 @@ async function staffContext(request:NextRequest){
  return auth&&!auth.isSuperAdmin&&auth.role==="gym_staff"&&auth.gymId?auth:null;
 }
 async function loadApplication(db:ReturnType<typeof getSupabaseAdmin>,id:string,gymId:string){
- const result=await db.from("bgm_online_application_requests").select("application_id,enrollment_gym_id,membership_type,duration_key,order_reference,status,revision,participant_payload")
+ const result=await db.from("bgm_online_application_requests").select("application_id,enrollment_gym_id,membership_type,duration_key,order_reference,status,revision,participant_payload,created_at")
   .eq("application_id",id).eq("enrollment_gym_id",gymId).eq("status","verified").maybeSingle();
  if(result.error)throw result.error;
  return result.data;
@@ -28,7 +28,7 @@ export async function GET(request:NextRequest){
   const a=await loadApplication(db,id,auth.gymId!);
   if(!a)return reply({error:"Application unavailable."},404);
   return reply({applicationId:a.application_id,revision:a.revision,membershipType:a.membership_type,durationKey:a.duration_key,
-    orderReference:a.order_reference,participants:a.participant_payload});
+    orderReference:a.order_reference,submittedOn:todayMaltaDate(new Date(a.created_at)),participants:a.participant_payload});
  }catch{return reply({error:"Applicant review unavailable."},503);}
 }
 export async function POST(request:NextRequest){
@@ -51,7 +51,7 @@ export async function POST(request:NextRequest){
   const settings=await db.from("bgm_online_onboarding_settings").select("enabled,enabled_gym_ids").eq("singleton",true).single();
   if(settings.error||!settings.data?.enabled||!settings.data.enabled_gym_ids?.includes(auth.gymId))return reply({error:"Online processing is disabled at this gym."},409);
   let review;
-  try{review=parseOnlinePreparation(payload,{membershipType:a.membership_type,participants:a.participant_payload as RegistrationParticipant[]},todayMaltaDate());}
+  try{review=parseOnlinePreparation(payload,{membershipType:a.membership_type,participants:a.participant_payload as RegistrationParticipant[]},todayMaltaDate(new Date(a.created_at)));}
   catch(e){return reply({error:e instanceof Error?e.message:"Invalid review."},400);}
   if(review.revision!==Number(a.revision))return reply({error:"Application changed. Reload the review."},409);
   const photos:Uint8Array[]=[];

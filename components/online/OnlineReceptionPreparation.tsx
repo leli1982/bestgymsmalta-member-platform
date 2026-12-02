@@ -2,11 +2,10 @@
 import {useEffect,useRef,useState} from "react";
 import {normaliseStaffPhoto} from "@/lib/staffPhotoClient";
 import {isUnder18On} from "@/lib/membershipRegistrationCore";
-import {todayMaltaDate} from "@/lib/maltaDate";
 import {parseOnlinePreparation,MAX_PREP_PHOTO_BYTES} from "@/lib/onlinePreparationCore";
 import type {RegistrationParticipant} from "@/lib/membershipRegistrationTypes";
 
-type Application={applicationId:string;revision:number;membershipType:string;durationKey:string;orderReference:string;participants:RegistrationParticipant[]};
+type Application={applicationId:string;revision:number;membershipType:string;durationKey:string;orderReference:string;submittedOn:string;participants:RegistrationParticipant[]};
 type Review={idVerified:boolean;studentVerified:boolean;guardianPresent:boolean;barcode:string;confirmBarcode:string;photo:File|null};
 const emptyReview=():Review=>({idVerified:false,studentVerified:false,guardianPresent:false,barcode:"",confirmBarcode:"",photo:null});
 const field="mt-1 w-full rounded-lg border border-zinc-300 bg-white p-2 text-sm";
@@ -72,7 +71,7 @@ export default function OnlineReceptionPreparation({applicationId,onDone,onClose
   try{
    const payload={applicationId:app.applicationId,revision:app.revision,sameAddressVerified:same,
     participants:reviews.map(({photo,...r})=>r)};
-   parseOnlinePreparation(payload,{membershipType:app.membershipType,participants:app.participants},todayMaltaDate());
+   parseOnlinePreparation(payload,{membershipType:app.membershipType,participants:app.participants},app.submittedOn);
    const form=new FormData();form.set("payload",JSON.stringify(payload));
    reviews.forEach((r,i)=>{if(!r.photo)throw new Error("Capture an official photo for every applicant.");form.set("photo"+i,r.photo);});
    const res=await fetch("/api/system/online-onboarding/prepare",{method:"POST",credentials:"same-origin",body:form});
@@ -89,7 +88,7 @@ export default function OnlineReceptionPreparation({applicationId,onDone,onClose
  {app&&<fieldset disabled={busy||processing} className="space-y-4">
  {app.participants.map((person,i)=>{
   const r=reviews[i];if(!r)return null;
-  let minor=false;try{minor=isUnder18On(person.dateOfBirth,todayMaltaDate());}catch{}
+  let minor=false;try{minor=isUnder18On(person.dateOfBirth,app.submittedOn);}catch{}
   return <section key={i} className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4">
    <h4 className="font-black">{i+1}. {person.firstName} {person.lastName}</h4>
    <dl className="grid gap-2 text-sm sm:grid-cols-2">{[["ID / passport",person.idNumber],["Date of birth",person.dateOfBirth],["Address",[person.addressLine1,person.addressLine2,person.town,person.postcode].filter(Boolean).join(", ")],["Mobile",person.phone],["Email",person.email],["Emergency contact",person.nextOfKin]].map(([label,value])=><div key={label} className="break-words"><dt className="text-xs font-bold text-zinc-500">{label}</dt><dd>{value||"—"}</dd></div>)}</dl>

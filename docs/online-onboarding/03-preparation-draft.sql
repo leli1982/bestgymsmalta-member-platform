@@ -52,7 +52,7 @@ declare
  u public.bgm_system_users%rowtype;
  e public.bgm_online_entitlements%rowtype;
  person jsonb; review jsonb; code text; path text; n integer;
- minor boolean; today date:=(clock_timestamp() at time zone 'Europe/Malta')::date;
+ minor boolean; submitted_on date;
  prepared jsonb:='[]'::jsonb;
 begin
  select * into u from public.bgm_system_users where id=p_actor and active=true;
@@ -61,6 +61,7 @@ begin
  select * into a from public.bgm_online_application_requests where application_id=p_application_id for update;
  if not found or a.enrollment_gym_id is distinct from u.gym_id or a.status<>'verified'
   or a.revision is distinct from p_expected_revision then raise exception 'Application changed or unavailable.'; end if;
+ submitted_on:=(a.created_at at time zone 'Europe/Malta')::date;
  perform pg_advisory_xact_lock(hashtextextended('bgm-online-order:'||a.order_reference,0));
  select * into e from public.bgm_online_entitlements where application_id=a.application_id and redeemed_at is null for update;
  if not found or e.membership_type<>a.membership_type or e.duration_key<>a.duration_key
@@ -73,8 +74,8 @@ begin
   person:=a.participant_payload->(n-1);review:=p_reviews->(n-1);
   if nullif(btrim(person->>'idNumber'),'') is null or public.bgm_classify_membership_identity(person->>'idNumber')->>'state' is distinct from 'clear' then
    raise exception 'Existing member or invalid identity. Refer to reception renewal workflow.'; end if;
-  if (person->>'dateOfBirth')::date>today then raise exception 'Invalid date of birth.'; end if;
-  minor:=(person->>'dateOfBirth')::date>today-interval '18 years';
+  if (person->>'dateOfBirth')::date>submitted_on then raise exception 'Invalid date of birth.'; end if;
+  minor:=(person->>'dateOfBirth')::date>submitted_on-interval '18 years';
   if review->'idVerified' is distinct from 'true'::jsonb
    or (a.membership_type='student' and review->'studentVerified' is distinct from 'true'::jsonb)
    or (minor and (a.membership_type='couples' or review->'guardianPresent' is distinct from 'true'::jsonb
