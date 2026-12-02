@@ -24,7 +24,7 @@ export default function OnlineMembershipPrint({printId}:{printId:string}){
  const s=data.snapshot,required=signatureRequirements(s),current=s.startsOn===todayMaltaDate(),photosReady=s.participants.every(p=>loadedPhotos.includes(p.participantOrder));
  const canConfirm=current&&["printed","signed"].includes(data.status)&&paper&&photosReady&&
  required.applicantOrders.every(n=>signed.includes(n))&&required.guardianOrders.every(n=>guardians.includes(n));
- const toggle=(values:number[],n:number,checked:boolean)=>checked?[...new Set([...values,n])]:values.filter(v=>v!==n);
+ const toggle=(values:number[],n:number,checked:boolean)=>checked?Array.from(new Set([...values,n])):values.filter(v=>v!==n);
  async function confirm(){
   if(!canConfirm||busy||!data)return;
   setBusy(true);setError("");
@@ -66,7 +66,7 @@ export default function OnlineMembershipPrint({printId}:{printId:string}){
  {s.participants.map(p=><section key={p.participantOrder} className="online-keep border-t pt-3 text-sm">
  <div className="flex gap-4"><div className="min-w-0 flex-1"><h3 className="font-black">Applicant {p.participantOrder}: {p.person.firstName} {p.person.lastName}</h3>
  <dl className="mt-2 grid grid-cols-2 gap-1">{[["ID / passport",p.person.idNumber],["Date of birth",date(p.person.dateOfBirth)],["Address",[p.person.addressLine1,p.person.addressLine2,p.person.town,p.person.postcode].filter(Boolean).join(", ")],["Mobile",p.person.phone],["Email",p.person.email],["Emergency contact",p.person.nextOfKin],["Candidate physical card",p.review.barcode],["Member number","Assigned on final activation"]].map(([k,v])=><div key={k} className="break-words"><dt className="text-xs font-bold">{k}</dt><dd>{v||"—"}</dd></div>)}</dl></div>
- <img alt={"Official photo of applicant "+p.participantOrder} src={endpoint+"?printId="+encodeURIComponent(printId)+"&photo="+p.participantOrder} onLoad={()=>setLoadedPhotos(v=>[...new Set([...v,p.participantOrder])])} onError={()=>setError("Official photo unavailable. Resolve it before printing.")} className="h-24 w-24 rounded-md object-cover"/>
+ <img alt={"Official photo of applicant "+p.participantOrder} src={endpoint+"?printId="+encodeURIComponent(printId)+"&photo="+p.participantOrder} onLoad={()=>setLoadedPhotos(v=>Array.from(new Set([...v,p.participantOrder])))} onError={()=>setError("Official photo unavailable. Resolve it before printing.")} className="h-24 w-24 rounded-md object-cover"/>
  </div>
  {p.guardianRequired&&<div className="mt-2 text-xs"><p className="font-bold">Parent / legal guardian</p><p>{p.person.guardian?.fullName} · {p.person.guardian?.relationship} · ID {p.person.guardian?.idNumber}</p><p>{p.person.guardian?.address} · {p.person.guardian?.mobile} · {p.person.guardian?.email}</p></div>}
  {p.supervisionRequired&&<p className="mt-2 font-semibold">{UNDER16_SUPERVISION_CLAUSE}</p>}

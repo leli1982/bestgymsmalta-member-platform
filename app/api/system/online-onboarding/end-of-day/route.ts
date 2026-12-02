@@ -19,6 +19,8 @@ export async function GET(request:NextRequest){
   if(!actor.isSuperAdmin)query=query.eq("gym_id",actor.gymId!);
   const report=await query.maybeSingle();
   if(report.error||!report.data)return reply({error:"Report unavailable."},404);
+  const reportGymId=report.data.gym_id;
+  const reportShiftEnd=report.data.shift_ended_at;
   const result=await db.rpc("bgm_online_eod_items",{p_actor:actor.systemUserId,p_report_id:reportId});
   if(result.error||!Array.isArray(result.data))return reply({error:"Online membership section unavailable. Existing closing totals are unchanged."},503);
   const items=(result.data as EodRow[]).map(r=>({
@@ -26,7 +28,7 @@ export async function GET(request:NextRequest){
    membershipType:r.membership_type,durationKey:r.duration_key,participantCount:r.participant_count,
    historicalPaidCents:Number(r.historical_paid_cents),completedAt:r.completed_at,
   }));
-  if(items.some(r=>r.gymId!==report.data.gym_id||Date.parse(r.completedAt)>Date.parse(report.data.shift_ended_at)))throw new Error("Report boundaries differ.");
+  if(items.some(r=>r.gymId!==reportGymId||Date.parse(r.completedAt)>Date.parse(reportShiftEnd)))throw new Error("Report boundaries differ.");
   return reply({reportId,section:onlineCompletionSection(items)});
  }catch{return reply({error:"Online membership section unavailable. Existing closing totals are unchanged."},503);}
 }

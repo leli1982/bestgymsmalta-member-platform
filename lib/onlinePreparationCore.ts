@@ -44,6 +44,6 @@ export function parseOnlinePreparation(raw:unknown, application:{
  return {applicationId:v.applicationId,revision:v.revision,sameAddressVerified:n===2,participants};
 }
 export function validWebpHeader(bytes:Uint8Array){
- return bytes.length>=16&&String.fromCharCode(...bytes.slice(0,4))==="RIFF"&&String.fromCharCode(...bytes.slice(8,12))==="WEBP"&&
-  ["VP8 ","VP8L","VP8X"].includes(String.fromCharCode(...bytes.slice(12,16)));
+ return bytes.length>=16&&String.fromCharCode(...Array.from(bytes.slice(0,4)))==="RIFF"&&String.fromCharCode(...Array.from(bytes.slice(8,12)))==="WEBP"&&
+  ["VP8 ","VP8L","VP8X"].includes(String.fromCharCode(...Array.from(bytes.slice(12,16))));
 }
