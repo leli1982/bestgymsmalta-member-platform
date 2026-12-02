@@ -1,6 +1,7 @@
 "use client";
 import { useEffect,useState,useCallback } from "react";
 import OnlineOrderVerification from "@/components/online/OnlineOrderVerification";
+import OnlineReceptionPreparation from "@/components/online/OnlineReceptionPreparation";
 type Item={applicationId:string;orderReference:string;gymId:string;membershipType:string;durationKey:string;accessScope:string;names:string[];status:string;submittedAt:string;amountToCollectCents:0;revision:number};
 export default function OnlineWaitingList(){
  const [items,setItems]=useState<Item[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState("");
@@ -15,7 +16,10 @@ export default function OnlineWaitingList(){
  {!error&&items.map(item=><article key={item.applicationId} className="rounded-2xl border border-zinc-200 bg-white p-4"><div className="flex flex-wrap justify-between gap-2"><div><h2 className="font-black">{item.names.join(" & ")||"Applicant"}</h2><p className="text-sm">Order #{item.orderReference} · {item.gymId}</p><p className="text-sm capitalize">{item.membershipType} · {item.durationKey.replaceAll("_"," ")} · {item.accessScope.replaceAll("_"," ")}</p><p className="mt-1 text-xs text-zinc-500">{new Date(item.submittedAt).toLocaleString("en-GB",{timeZone:"Europe/Malta"})}</p></div><div className="text-right"><p className="text-sm font-black uppercase">{item.status}</p><p className="mt-1 font-black">€0.00 to collect</p></div></div>
  {canVerify&&item.status==="submitted"&&selected!==item.applicationId&&<button type="button" className="mt-3 rounded-lg bg-[#ffb400] px-4 py-2 font-black" onClick={()=>{setSelected(item.applicationId);setMessage("");}}>Verify purchase</button>}
  {canVerify&&selected===item.applicationId&&item.status==="submitted"&&<OnlineOrderVerification key={item.applicationId} item={item} gyms={gyms} onClose={()=>setSelected(null)} onDone={()=>{setSelected(null);setMessage("Purchase verified and membership reserved. No payment recorded.");void load();}}/>}
+ {canVerify&&item.status==="verified"&&selected!==item.applicationId&&<button type="button" className="mt-3 rounded-lg bg-[#ffb400] px-4 py-2 font-black" onClick={()=>{setSelected(item.applicationId);setMessage("");}}>Review & prepare membership</button>}
+ {canVerify&&item.status==="verified"&&selected===item.applicationId&&<OnlineReceptionPreparation key={item.applicationId} applicationId={item.applicationId} onClose={()=>setSelected(null)} onDone={()=>{setSelected(null);setMessage("Reception preparation saved. Membership not activated; no payment recorded.");void load();}}/>}
+ {item.status==="prepared"&&<p className="mt-3 text-sm font-semibold">Prepared — awaiting print and activation workflow.</p>}
  </article>)}
  {!loading&&!error&&items.length===100&&<p className="text-sm">Showing the first 100 open applications.</p>}
- <p className="text-sm text-zinc-500">Purchase verification reserves the entitlement only. Printing, physical card assignment and activation are not yet available.</p></div></main>;
+ <p className="text-sm text-zinc-500">Preparation checks candidate cards without assigning them in the main system. Printing and final activation are not yet available.</p></div></main>;
 }
