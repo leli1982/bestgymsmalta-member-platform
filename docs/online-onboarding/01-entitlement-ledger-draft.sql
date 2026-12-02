@@ -119,7 +119,8 @@ grant execute on function public.bgm_online_order_reference(text) to service_rol
 -- the original order line order; repeated identical elements are legitimate.
 -- p_actor is supplied ONLY from authenticated server session, not client JSON.
 create function public.bgm_online_verify_and_reserve(
-  p_application_id uuid, p_actor uuid, p_items jsonb, p_membership_total_cents bigint
+  p_application_id uuid, p_actor uuid, p_items jsonb, p_membership_total_cents bigint,
+  p_order_reference text, p_expected_revision bigint, p_original_paid_confirmation_checked boolean
 ) returns uuid language plpgsql security invoker set search_path = ''
 as $$
 declare
@@ -152,6 +153,14 @@ begin
     raise exception 'Application is not eligible for online redemption at this gym.';
   end if;
   ref := a.order_reference;
+  if p_original_paid_confirmation_checked is distinct from true or p_order_reference is null
+    or public.bgm_online_order_reference(p_order_reference) is distinct from ref then
+    raise exception 'Original paid order confirmation and matching reference required.';
+  end if;
+  if p_expected_revision is null or p_expected_revision < 0 or
+    (a.revision<>p_expected_revision and not (a.status='verified' and a.revision=p_expected_revision+1)) then
+    raise exception 'Application changed. Reload before verification.';
+  end if;
   if p_items is null or jsonb_typeof(p_items)<>'array' then raise exception 'Verified order items required.'; end if;
   if jsonb_array_length(p_items) not between 1 and 100 or p_membership_total_cents is null then
     raise exception 'Verified order items and total required.';
@@ -169,6 +178,7 @@ begin
       or item_scope is null or item_scope not in ('network','neptunes_only','single_gym')
       or (item_scope='network' and item_gym is not null)
       or (item_scope<>'network' and item_gym is null)
+      or (item_scope='neptunes_only' and item_gym<>'bgm-neptunes')
       or coalesce(jsonb_typeof(item->'paid_cents'),'')<>'number'
       or coalesce(item->>'paid_cents','') !~ '^[0-9]{1,9}$' then
       raise exception 'Invalid verified membership item.';
@@ -224,8 +234,8 @@ begin
   return e.id;
 end;
 $$;
-revoke all on function public.bgm_online_verify_and_reserve(uuid,uuid,jsonb,bigint) from public, anon, authenticated;
-grant execute on function public.bgm_online_verify_and_reserve(uuid,uuid,jsonb,bigint) to service_role;
+revoke all on function public.bgm_online_verify_and_reserve(uuid,uuid,jsonb,bigint,text,bigint,boolean) from public, anon, authenticated;
+grant execute on function public.bgm_online_verify_and_reserve(uuid,uuid,jsonb,bigint,text,bigint,boolean) to service_role;
 
 -- Deliberately no redemption/activation or release function yet. Never set
 -- redeemed_at independently of the actual membership activation transaction.

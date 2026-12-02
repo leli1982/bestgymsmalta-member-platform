@@ -22,6 +22,12 @@ export async function GET(request:NextRequest){
       status:row.status,submittedAt:row.created_at,revision:row.revision,
       amountToCollectCents:0,
     }));
-    return reply({items,readOnly:true,limit:100});
+    const settings=await db.from("bgm_online_onboarding_settings").select("enabled,enabled_gym_ids").eq("singleton",true).single();
+    const gyms=await db.from("bgm_gyms").select("id,name").eq("status","active").order("name");
+    // Read-only visibility survives a failed settings lookup or disabled feature.
+    const canVerify=process.env.BGM_ONLINE_ONBOARDING_RELEASE_READY==="true"&&!auth.isSuperAdmin&&
+      auth.role==="gym_staff"&&!settings.error&&settings.data?.enabled===true&&
+      Array.isArray(settings.data.enabled_gym_ids)&&settings.data.enabled_gym_ids.includes(auth.gymId)&&!gyms.error;
+    return reply({items,readOnly:!canVerify,canVerify:!!canVerify,gyms:gyms.error?[]:gyms.data||[],limit:100});
   }catch{return reply({error:"Online waiting list unavailable."},503);}
 }
