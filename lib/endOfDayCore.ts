@@ -1,4 +1,6 @@
 export type EndOfDayPaymentRow = {
+  // Defense in depth: online fulfillment is never a reception payment.
+  applicationSource?: string | null;
   applicationKind: string | null;
   paymentMethod: string | null;
   finalAmountCents: number | null;
@@ -51,6 +53,7 @@ export function calculateEndOfDayTotals(
   let voucherReimbursementCents = 0;
 
   for (const row of paymentRows) {
+    if (row.applicationSource === "online") continue;
     const kind = String(row.applicationKind || "").toLowerCase();
     const method = String(row.paymentMethod || "other").toLowerCase();
     const finalAmount = cents(row.finalAmountCents);
