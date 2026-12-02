@@ -1,0 +1,15 @@
+"use client";
+import { useEffect,useState,useCallback } from "react";
+type Item={applicationId:string;orderReference:string;gymId:string;membershipType:string;durationKey:string;accessScope:string;names:string[];status:string;submittedAt:string;amountToCollectCents:0};
+export default function OnlineWaitingList(){
+ const [items,setItems]=useState<Item[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState("");
+ const load=useCallback(async()=>{setLoading(true);setError("");try{const r=await fetch("/api/system/online-onboarding/queue",{cache:"no-store",credentials:"same-origin"});const data=await r.json();if(!r.ok)throw new Error(data.error||"Could not load online waiting list.");setItems(data.items||[]);}catch(e){setItems([]);setError(e instanceof Error?e.message:"Could not load online waiting list.");}finally{setLoading(false);}},[]);
+ useEffect(()=>{void load();},[load]);
+ return <main className="min-h-screen bg-zinc-100 p-4 text-zinc-950 sm:p-8"><div className="mx-auto max-w-5xl space-y-4">
+ <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-white p-5"><div><p className="text-xs font-bold uppercase text-zinc-500">Previously paid online</p><h1 className="text-2xl font-black">Online memberships</h1><p className="mt-2 text-sm text-zinc-600">Separate from reception memberships. No payment is collected.</p></div><button disabled={loading} onClick={()=>void load()} className="rounded-xl bg-[#ffb400] px-4 py-2 font-black disabled:opacity-50">Refresh</button></header>
+ {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">{error}</p>}{loading&&<p role="status">Loading online applications…</p>}
+ {!loading&&!error&&!items.length&&<p className="rounded-xl bg-white p-4">No open online applications.</p>}
+ {!error&&items.map(item=><article key={item.applicationId} className="rounded-2xl border border-zinc-200 bg-white p-4"><div className="flex flex-wrap justify-between gap-2"><div><h2 className="font-black">{item.names.join(" & ")||"Applicant"}</h2><p className="text-sm">Order #{item.orderReference} · {item.gymId}</p><p className="text-sm capitalize">{item.membershipType} · {item.durationKey.replaceAll("_"," ")} · {item.accessScope.replaceAll("_"," ")}</p><p className="mt-1 text-xs text-zinc-500">{new Date(item.submittedAt).toLocaleString("en-GB",{timeZone:"Europe/Malta"})}</p></div><div className="text-right"><p className="text-sm font-black uppercase">{item.status}</p><p className="mt-1 font-black">€0.00 to collect</p></div></div></article>)}
+ {!loading&&!error&&items.length===100&&<p className="text-sm">Showing the first 100 open applications.</p>}
+ <p className="text-sm text-zinc-500">Read-only development version. Verification, printing and activation are not yet enabled.</p></div></main>;
+}
