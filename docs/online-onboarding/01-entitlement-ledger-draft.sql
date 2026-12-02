@@ -1,6 +1,6 @@
--- DRAFT ONLY: do not apply until reviewed together with the online-source
--- submission and activation guards. Install 00-feature-control-draft.sql first.
--- No existing table or RPC is modified.
+-- DRAFT ONLY: standalone online intake and order ledger. Install feature control first.
+-- No existing table or RPC is modified or written during intake/reservation.
+-- Review separately before TEST installation.
 begin;
 set local lock_timeout = '3s';
 set local statement_timeout = '30s';
@@ -35,14 +35,31 @@ create table public.bgm_online_orders (
   check (jsonb_typeof(verified_items)='array' and jsonb_array_length(verified_items) between 1 and 100)
 );
 
--- Applicant's untrusted purchase reference; never creates a paid entitlement.
--- Submission RPC to be designed separately, using online-only applications.
+-- All pending online applications are isolated from the ordinary staff queue.
+-- Applicant payload is untrusted until staff verifies identity and original purchase.
+-- No price, payment, physical card or activation dates may be supplied by the applicant.
 create table public.bgm_online_application_requests (
-  application_id uuid primary key references public.bgm_membership_applications(id),
+  application_id uuid primary key default gen_random_uuid(),
   order_reference text not null,
+  enrollment_gym_id text not null references public.bgm_gyms(id),
+  membership_type text not null check(membership_type in ('single','student','couples')),
+  duration_key text not null check(duration_key in ('1_session','1_week','2_weeks','1_month','3_months','6_months','1_year')),
+  access_scope text not null check(access_scope in ('network','neptunes_only','single_gym')),
+  access_gym_id text references public.bgm_gyms(id),
+  participant_payload jsonb not null,
+  declaration_snapshot jsonb not null,
+  status text not null default 'submitted' check(status in ('submitted','verified','printed','activated','cancelled','disputed')),
+  revision bigint not null default 0 check(revision>=0),
   created_at timestamptz not null default clock_timestamp(),
-  check (order_reference=public.bgm_online_order_reference(order_reference))
+  check (order_reference=public.bgm_online_order_reference(order_reference)),
+  check (jsonb_typeof(participant_payload)='array' and jsonb_array_length(participant_payload)=case when membership_type='couples' then 2 else 1 end),
+  check (jsonb_typeof(declaration_snapshot)='object'),
+  check (membership_type<>'couples' or duration_key in ('3_months','6_months','1_year')),
+  check (membership_type<>'student' or duration_key<>'2_weeks'),
+  check ((access_scope='network' and access_gym_id is null) or (access_scope<>'network' and access_gym_id is not null)),
+  check (access_scope='network' or access_gym_id=enrollment_gym_id)
 );
+create index bgm_online_requests_gym_queue_idx on public.bgm_online_application_requests(enrollment_gym_id,status,created_at);
 
 create table public.bgm_online_entitlements (
   id uuid primary key default gen_random_uuid(),
@@ -92,6 +109,7 @@ revoke all on public.bgm_online_orders, public.bgm_online_application_requests,
 grant select,insert on public.bgm_online_orders, public.bgm_online_application_requests,
   public.bgm_online_entitlement_events to service_role;
 grant select,insert,update on public.bgm_online_entitlements to service_role;
+grant update(status,revision) on public.bgm_online_application_requests to service_role;
 revoke all on function public.bgm_online_order_reference(text) from public, anon, authenticated;
 grant execute on function public.bgm_online_order_reference(text) to service_role;
 
@@ -105,7 +123,7 @@ create function public.bgm_online_verify_and_reserve(
 ) returns uuid language plpgsql security invoker set search_path = ''
 as $$
 declare
-  a public.bgm_membership_applications%rowtype;
+  a public.bgm_online_application_requests%rowtype;
   u public.bgm_system_users%rowtype;
   o public.bgm_online_orders%rowtype;
   e public.bgm_online_entitlements%rowtype;
@@ -122,21 +140,18 @@ declare
   participant_total integer;
 begin
   select * into u from public.bgm_system_users where id=p_actor and active=true;
-  if not found or u.role not in ('gym_staff','gym_manager') then
+  if not found or u.role <> 'gym_staff' or u.is_super_admin then
     raise exception 'An active gym staff account is required.';
   end if;
   perform public.bgm_online_require_enabled(u.gym_id);
   -- Settings first, then application, order, entitlement. Future RPCs must
   -- follow this lock order. Two gyms cannot independently create the same order.
-  select * into a from public.bgm_membership_applications where id=p_application_id for update;
-  if not found or a.application_source<>'online' or a.application_kind<>'new'
-    or a.enrollment_gym_id is distinct from u.gym_id
-    or a.status not in ('submitted','awaiting_payment')
-    or a.payment_received_at is not null then
+  select * into a from public.bgm_online_application_requests where application_id=p_application_id for update;
+  if not found or a.enrollment_gym_id is distinct from u.gym_id
+    or a.status not in ('submitted','verified') then
     raise exception 'Application is not eligible for online redemption at this gym.';
   end if;
-  select order_reference into ref from public.bgm_online_application_requests where application_id=a.id;
-  if not found then raise exception 'Online application request missing.'; end if;
+  ref := a.order_reference;
   if p_items is null or jsonb_typeof(p_items)<>'array' then raise exception 'Verified order items required.'; end if;
   if jsonb_array_length(p_items) not between 1 and 100 or p_membership_total_cents is null then
     raise exception 'Verified order items and total required.';
@@ -185,8 +200,8 @@ begin
     from jsonb_array_elements(o.verified_items) with ordinality as x(j,ord)
     on conflict(order_id,slot_number) do nothing;
 
-  select count(*) into participant_total from public.bgm_membership_application_members where application_id=a.id;
-  select * into e from public.bgm_online_entitlements where application_id=a.id for update;
+  participant_total := jsonb_array_length(a.participant_payload);
+  select * into e from public.bgm_online_entitlements where application_id=a.application_id for update;
   if found then
     if e.order_id<>o.id or e.membership_type<>a.membership_type or e.duration_key<>a.duration_key
       or e.access_scope<>a.access_scope or e.access_gym_id is distinct from a.access_gym_id
@@ -202,9 +217,10 @@ begin
       and participant_count=participant_total
     order by slot_number limit 1 for update;
   if not found then raise exception 'No matching unused membership remains for this order.'; end if;
-  update public.bgm_online_entitlements set application_id=a.id,reserved_at=clock_timestamp(),reserved_by=p_actor where id=e.id;
+  update public.bgm_online_entitlements set application_id=a.application_id,reserved_at=clock_timestamp(),reserved_by=p_actor where id=e.id;
   insert into public.bgm_online_entitlement_events(entitlement_id,application_id,event_type,actor_id,gym_id)
-    values(e.id,a.id,'reserved',p_actor,u.gym_id);
+    values(e.id,a.application_id,'reserved',p_actor,u.gym_id);
+  update public.bgm_online_application_requests set status='verified',revision=revision+1 where application_id=a.application_id;
   return e.id;
 end;
 $$;
@@ -213,6 +229,6 @@ grant execute on function public.bgm_online_verify_and_reserve(uuid,uuid,jsonb,b
 
 -- Deliberately no redemption/activation or release function yet. Never set
 -- redeemed_at independently of the actual membership activation transaction.
--- Existing source constraint excludes 'online', so reservation is not usable
--- until the separate submission and ordinary-payment isolation changes land.
+-- Separate final activation bridge is not yet implemented. No ordinary
+-- membership application, payment or card table is touched by reservation.
 commit;

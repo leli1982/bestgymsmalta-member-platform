@@ -14,6 +14,16 @@ create table public.bgm_online_onboarding_settings (
   check (not enabled or cardinality(enabled_gym_ids)>0)
 );
 insert into public.bgm_online_onboarding_settings(singleton) values(true);
+create table public.bgm_online_settings_events (
+  id uuid primary key default gen_random_uuid(),
+  actor_id uuid not null references public.bgm_system_users(id),
+  occurred_at timestamptz not null default clock_timestamp(),
+  before_data jsonb not null,
+  after_data jsonb not null
+);
+alter table public.bgm_online_settings_events enable row level security;
+revoke all on public.bgm_online_settings_events from public,anon,authenticated,service_role;
+grant select,insert on public.bgm_online_settings_events to service_role;
 alter table public.bgm_online_onboarding_settings enable row level security;
 revoke all on public.bgm_online_onboarding_settings from public, anon, authenticated, service_role;
 grant select,update on public.bgm_online_onboarding_settings to service_role;
@@ -56,8 +66,8 @@ begin
   update public.bgm_online_onboarding_settings set
     enabled=p_enabled, enabled_gym_ids=ids, revision=revision+1,
     updated_at=clock_timestamp(),updated_by=p_actor where singleton returning * into s;
-  insert into public.bgm_audit_log(system_user_id,context_gym_id,action_key,entity_type,entity_id,before_data,after_data)
-    values(p_actor,null,'online_onboarding.settings_changed','online_onboarding_settings','singleton',old_data,
+  insert into public.bgm_online_settings_events(actor_id,before_data,after_data)
+    values(p_actor,old_data,
       jsonb_build_object('enabled',s.enabled,'enabledGymIds',s.enabled_gym_ids,'revision',s.revision));
   return jsonb_build_object('enabled',s.enabled,'enabledGymIds',s.enabled_gym_ids,'revision',s.revision);
 end;

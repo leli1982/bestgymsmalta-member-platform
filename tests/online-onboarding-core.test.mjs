@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { normalizeOnlineOrderReference, parseOnlineSettings, onlineCompletionSection } from "../lib/onlineOnboardingCore.ts";
 import { calculateEndOfDayTotals } from "../lib/endOfDayCore.ts";
+import { buildEodWithOnlineSection } from "../lib/onlineEodBoundary.ts";
 import { combinedPayments } from "../lib/endOfDayReconciliationCore.ts";
 
 test("online switch is explicit, deduplicated and fail-closed", () => {
@@ -33,7 +34,9 @@ const expenses=[{description:"Expense",amountCents:500}];
 test("online completion cannot change any physical EOD or voucher totals, even if misclassified as paid",()=>{
   const before=calculateEndOfDayTotals(payments,bar,expenses);
   const onlineRows=[null,"cash","card","other","unknown"].map(paymentMethod=>({applicationSource:"online",applicationKind:"new",paymentMethod,finalAmountCents:90000,discountCodeSnapshot:"STUDENT",discountReimbursementCentsSnapshot:30000}));
-  const after=calculateEndOfDayTotals([...payments,...onlineRows],bar,expenses);
+  const {onlineMemberships, ...after}=buildEodWithOnlineSection([...payments,...onlineRows],bar,expenses,[single,couple]);
+  assert.equal(onlineMemberships.historicalPaidCents,123000);
+  assert.equal(onlineMemberships.physicalTakingsCents,0);
   assert.deepEqual(after,before);
   const closing={countedCashCents:36000,countedCardCents:76000};
   assert.deepEqual(combinedPayments(after.memberships,after.renewals,closing,after.barSalesCents,after.voucherReimbursementCents),combinedPayments(before.memberships,before.renewals,closing,before.barSalesCents,before.voucherReimbursementCents));
