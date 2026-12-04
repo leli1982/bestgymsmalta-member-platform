@@ -34,7 +34,7 @@ export function gymCoverPath(gymId: string) {
 
 export function isWebpCover(bytes: Uint8Array) {
   if (bytes.length < 20 || bytes.length > MAX_COVER_BYTES) return false;
-  const ascii = (start: number, end: number) => String.fromCharCode(...bytes.slice(start,end));
+  const ascii = (start: number, end: number) => String.fromCharCode(...Array.from(bytes.slice(start,end)));
   const size = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4,true);
   return ascii(0,4) === "RIFF" && size + 8 === bytes.length && ascii(8,12) === "WEBP"
     && ["VP8 ", "VP8L", "VP8X"].includes(ascii(12,16));

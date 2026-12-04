@@ -67,6 +67,24 @@ try {
     json: { authenticated: true, user: { id: "admin-root", gymId: null,
       displayName: "Root Admin", isSuperAdmin: true, role: "super_admin", permissions: [] } },
   }));
+  const customCovers = new Map();
+  const coverWrites = [];
+  const originalCover = id => id === "bgm-birkirkara" ? "/visuals/gyms/birkirkara.jpg" : id === "bgm-marsa" ? "/visuals/gyms/marsa.jpg" : "/visuals/gyms.jpg";
+  await context.route("**/api/admin/gym-cover?**", async route => {
+    const id = new URL(route.request().url()).searchParams.get("gymId");
+    const method = route.request().method();
+    if (method === "POST") {
+      assert.equal(id,"bgm-naxxar");
+      assert.ok(route.request().postDataBuffer().includes(Buffer.from("image/webp")));
+      customCovers.set(id,"/visuals/gyms/marsa.jpg?test=custom");
+      coverWrites.push([method,id]);
+    } else if (method === "DELETE") {
+      assert.equal(id,"bgm-naxxar");
+      customCovers.delete(id);
+      coverWrites.push([method,id]);
+    }
+    await route.fulfill({json:{coverUrl:customCovers.get(id)||originalCover(id),custom:customCovers.has(id)}});
+  });
   await context.route("**/api/admin/gyms", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { gyms } });
     const body = route.request().postDataJSON();
@@ -153,6 +171,32 @@ try {
   await page.getByRole("link", { name: origin + "/join/naxxar" }).waitFor({ state: "visible" });
   await page.screenshot({ path: artifactDir + "/gyms-and-generated-addresses.png", fullPage: true });
 
+  // Upload on a newly saved gym, switch gyms, then restore only that gym's original cover.
+  const coverInput = page.getByLabel("Upload gym cover photo");
+  await page.waitForFunction(() => !document.querySelector('input[aria-label="Upload gym cover photo"]')?.disabled && Boolean(document.querySelector('input[aria-label="Upload gym cover photo"]')));
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64; canvas.height = 36;
+    const ctx = canvas.getContext("2d"); ctx.fillStyle = "#ffb400"; ctx.fillRect(0,0,64,36);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  const gymsBefore = JSON.stringify(gyms);
+  await coverInput.setInputFiles({name:"fixture-cover.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
+  await page.getByRole("status").filter({hasText:"Cover saved for Naxxar."}).waitFor({state:"visible"});
+  assert.equal(await page.getByAltText("Naxxar cover preview").getAttribute("src"),"/visuals/gyms/marsa.jpg?test=custom");
+  const coverSection = page.getByRole("region",{name:"Gym cover photo"});
+  await page.getByRole("button",{name:/^Birkirkara Fitness/}).click();
+  await page.waitForFunction(() => !document.querySelector('input[aria-label="Upload gym cover photo"]')?.disabled && Boolean(document.querySelector('input[aria-label="Upload gym cover photo"]')));
+  assert.equal(await page.getByAltText("Birkirkara Fitness cover preview").getAttribute("src"),"/visuals/gyms/birkirkara.jpg");
+  assert.equal(await coverSection.getByRole("button",{name:"Restore original cover"}).count(),0);
+  await page.getByRole("button",{name:/^Naxxar/}).click();
+  await coverSection.getByRole("button",{name:"Restore original cover"}).waitFor({state:"visible"});
+  page.once("dialog",dialog=>dialog.accept());
+  await coverSection.getByRole("button",{name:"Restore original cover"}).click();
+  await page.getByRole("status").filter({hasText:"Original cover restored."}).waitFor({state:"visible"});
+  assert.equal(await page.getByAltText("Naxxar cover preview").getAttribute("src"),"/visuals/gyms.jpg");
+  assert.deepEqual(coverWrites,[["POST","bgm-naxxar"],["DELETE","bgm-naxxar"]]);
+  assert.equal(JSON.stringify(gyms),gymsBefore,"Cover edits must not change gym settings");
   // An unprovisioned coming-soon gym must request a password instead of attempting a broken activation.
   const gozoGymCard = page.locator('section[aria-label="Gym locations list"] > div').filter({ hasText: "Gozo" });
   await gozoGymCard.getByRole("button", { name: "Activate", exact: true }).click();
