@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { buildGymProvisioningIdentity } from "@/lib/gymProvisioningCore";
+import GymCoverEditor from "@/components/admin/GymCoverEditor";
 
 type Status = "active" | "inactive" | "coming_soon";
 type Gym = {
@@ -298,6 +299,7 @@ export default function SuperAdminGyms() {
               <label className="block text-sm font-bold">Upload logo
                 <input aria-label="Upload gym logo" type="file" accept="image/png,image/jpeg,image/webp" disabled={uploading} onChange={(event) => void uploadLogo(event.target.files?.[0])} className="mt-1 block w-full text-sm"/>
               </label>
+              <GymCoverEditor key={creating ? "new-gym" : form.id} gymId={creating ? "" : form.id} gymName={form.name}/>
               <label className="block text-sm font-bold">Facilities (comma separated)<textarea aria-label="Gym facilities" value={facilities} onChange={(event) => setFacilities(event.target.value)} rows={2} className={inputClass}/></label>
               <label className="block text-sm font-bold">Classes (comma separated)<textarea aria-label="Gym classes" value={classes} onChange={(event) => setClasses(event.target.value)} rows={2} className={inputClass}/></label>
               <label className="block text-sm font-bold">Featured equipment (comma separated)<textarea aria-label="Gym featured equipment" value={equipment} onChange={(event) => setEquipment(event.target.value)} rows={2} className={inputClass}/></label>
