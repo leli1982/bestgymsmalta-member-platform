@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { gyms as fallbackGyms } from "@/components/data/gyms";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { defaultGymTourLinks } from "@/lib/gymVirtualTours";
+import { listGymCovers } from "@/lib/gymCoverStorage";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,11 @@ export async function GET() {
 
     if (result.error) throw result.error;
 
-    const liveGyms = (result.data || []).map(dbGymToAppGym);
+    const covers = await listGymCovers(supabase).catch((error) => {
+      console.error("Could not load custom gym covers", error);
+      return new Map<string, string>();
+    });
+    const liveGyms = (result.data || []).map((gym) => ({...dbGymToAppGym(gym), coverImage: covers.get(gym.id) || undefined}));
 
     return NextResponse.json({
       gyms: liveGyms.length > 0 ? liveGyms : fallbackGyms,

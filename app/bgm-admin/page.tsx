@@ -25,6 +25,7 @@ import {
   BarChart3,
 } from "lucide-react";
 import GymQrAdmin from "@/components/admin/GymQrAdmin";
+import GymCoverEditor from "@/components/admin/GymCoverEditor";
 import AdminCheckinsViewer from "@/components/admin/AdminCheckinsViewer";
 import MembersAdmin from "@/components/admin/MembersAdmin";
 import AdminAnalytics from "@/components/admin/AdminAnalytics";
@@ -1522,6 +1523,8 @@ export default function BgmAdminPage() {
                       placeholder="Logo path or uploaded logo URL"
                       className="rounded-2xl border border-white/10 bg-black/40 px-4 py-3 text-sm font-bold outline-none"
                     />
+
+                    <GymCoverEditor key={creatingGym ? "new-gym" : gymForm.id} gymId={creatingGym ? "" : gymForm.id} gymName={gymForm.name}/>
 
                     <textarea
                       value={facilitiesText}
