@@ -96,3 +96,46 @@ export function calculateEndOfDayTotals(
     dailyTotalCents: grossCents - expensesTotalCents,
   };
 }
+
+export type EndOfDayVoucherUsageRow = EndOfDayPaymentRow & {
+  basePriceCents: number | null;
+  discountAmountCents: number | null;
+};
+
+export type EndOfDayVoucherUsage = {
+  voucherCode: string;
+  quantity: number;
+  newCount: number;
+  renewalCount: number;
+  basePriceCents: number | null;
+  discountAmountCents: number | null;
+  paidCents: number | null;
+  reimbursementCents: number;
+};
+
+// Reporting only: never feed this breakdown back into closing totals.
+export function summarizeEndOfDayVoucherUsage(rows: EndOfDayVoucherUsageRow[]): EndOfDayVoucherUsage[] {
+  const groups = new Map<string, EndOfDayVoucherUsage>();
+  function addKnown(total: number | null, value: number | null) {
+    return total !== null && value !== null && Number.isSafeInteger(value) && value >= 0
+      ? total + value : null;
+  }
+  for (const row of rows) {
+    const kind = row.applicationKind;
+    const voucherCode = String(row.discountCodeSnapshot || "").trim();
+    if (!voucherCode || (kind !== "new" && kind !== "renewal")) continue;
+    const current = groups.get(voucherCode) || {
+      voucherCode, quantity: 0, newCount: 0, renewalCount: 0,
+      basePriceCents: 0, discountAmountCents: 0, paidCents: 0, reimbursementCents: 0,
+    };
+    current.quantity++;
+    if (kind === "new") current.newCount++;
+    else current.renewalCount++;
+    current.basePriceCents = addKnown(current.basePriceCents, row.basePriceCents);
+    current.discountAmountCents = addKnown(current.discountAmountCents, row.discountAmountCents);
+    current.paidCents = addKnown(current.paidCents, row.finalAmountCents);
+    current.reimbursementCents += cents(row.discountReimbursementCentsSnapshot);
+    groups.set(voucherCode, current);
+  }
+  return Array.from(groups.values()).sort((a, b) => a.voucherCode.localeCompare(b.voucherCode));
+}
