@@ -208,6 +208,7 @@ export default function StaffMembershipReviewModal({
   const [discountPreview, setDiscountPreview] = useState<{
     code: string;
     percentage: number;
+    fixedPriceCents?: number | null;
     basePriceCents: number;
     discountAmountCents: number;
     finalAmountCents: number;
@@ -1372,7 +1373,7 @@ export default function StaffMembershipReviewModal({
                   <Summary
                     label="Discount"
                     value={discountPreview
-                      ? (discountPreview.percentage > 0 ? `${discountPreview.percentage}% · -${formatMoney(discountPreview.discountAmountCents, discountPreview.currency)}` : "No price discount")
+                      ? (discountPreview.fixedPriceCents != null ? `Fixed price · -${formatMoney(discountPreview.discountAmountCents, discountPreview.currency)}` : discountPreview.percentage > 0 ? `${discountPreview.percentage}% · -${formatMoney(discountPreview.discountAmountCents, discountPreview.currency)}` : "No price discount")
                       : "No discount"}
                   />
                   <Summary

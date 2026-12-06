@@ -6,6 +6,7 @@ import EuropeanDateInput from "@/components/ui/EuropeanDateInput";
 import { formatBarEuro } from "@/lib/barSalesCore";
 import EndOfDayReconciliation from "./EndOfDayReconciliation";
 import type { BarReconciliation } from "@/lib/endOfDayReconciliationCore";
+import type { EndOfDayVoucherUsage } from "@/lib/endOfDayCore";
 import { todayMaltaDate } from "@/lib/maltaDate";
 
 type Gym = { id: string; name: string; status?: string };
@@ -40,6 +41,7 @@ type ReportDetail = ReportRow & BarReconciliation & {
   expenses: Array<{ id: string; description: string; amountCents: number }>;
   barItems: Array<{ id: string; itemName: string; quantity: number; unitPriceCents: number; lineTotalCents: number }>;
   vouchers: Array<{ id: string; voucherCode: string; quantity: number; reimbursementTotalCents: number }>;
+  voucherUsage?: EndOfDayVoucherUsage[] | null;
 };
 
 function displayDate(value: string) {
@@ -70,6 +72,33 @@ function SplitRows({ title, values }: { title: string; values: MoneySplit }) {
   );
 }
 
+
+function VoucherUsagePanel({ usage }: { usage: EndOfDayVoucherUsage[] | null | undefined }) {
+  const amount = (value: number | null) => value === null ? "Not recorded" : formatBarEuro(value);
+  return (
+    <div className="rounded-2xl bg-white p-4 lg:col-span-2">
+      <h3 className="font-black">Vouchers Used</h3>
+      <p className="mt-1 text-xs text-zinc-500">Based on current recorded payments for this shift. Later voucher corrections may change this breakdown. Informational only — not added to shift totals.</p>
+      {usage == null ? <p className="mt-3 text-sm text-zinc-500">Voucher usage details unavailable.</p> : usage.length === 0 ? <p className="mt-3 text-sm text-zinc-500">No vouchers used.</p> : (
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          {usage.map(voucher => (
+            <div key={voucher.voucherCode} className="rounded-xl border border-zinc-200 p-3">
+              <div className="flex flex-wrap justify-between gap-2"><strong>{voucher.voucherCode}</strong><span className="text-sm font-bold">{voucher.quantity} {voucher.quantity === 1 ? "use" : "uses"}</span></div>
+              <p className="mb-3 text-xs text-zinc-500">{voucher.newCount} new · {voucher.renewalCount} renewals</p>
+              <dl className="space-y-2 text-sm">
+                <div className="flex justify-between gap-3"><dt>Original membership value</dt><dd className="font-bold">{amount(voucher.basePriceCents)}</dd></div>
+                <div className="flex justify-between gap-3"><dt>Discount given</dt><dd className="font-bold">{amount(voucher.discountAmountCents)}</dd></div>
+                <div className="flex justify-between gap-3"><dt>Membership payments</dt><dd className="font-bold">{amount(voucher.paidCents)}</dd></div>
+                <div className="flex justify-between gap-3"><dt>Expected reimbursement</dt><dd className="font-bold">{formatBarEuro(voucher.reimbursementCents)}</dd></div>
+              </dl>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function EndOfDayAdminPage() {
   const [reports, setReports] = useState<ReportRow[]>([]);
   const [dailyTotals, setDailyTotals] = useState<DailyTotalRow[]>([]);
@@ -92,6 +121,8 @@ export default function EndOfDayAdminPage() {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not load End of Day reports.");
       setReports(payload.reports || []);
+      setDetails({});
+      setOpenId("");
       setDailyTotals(payload.dailyTotals || []);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Could not load End of Day reports.");
@@ -199,6 +230,7 @@ export default function EndOfDayAdminPage() {
                         <div className="grid gap-4 lg:grid-cols-2">
                           <SplitRows title="New Memberships" values={detail.memberships} />
                           <SplitRows title="Renewals" values={detail.renewals} />
+                          <VoucherUsagePanel usage={detail.voucherUsage} />
                           <div className="rounded-2xl bg-white p-4"><h3 className="font-black">Expected voucher reimbursements</h3><p className="text-xs text-zinc-500">Included in Card figures; not confirmation of funds received.</p>{!!detail.studentVoucherReviewCount && <p className="mt-2 text-sm font-bold text-amber-700">{detail.studentVoucherReviewCount} Student Voucher use(s) outside current six-month student rules need eligibility review.</p>}<div className="mt-3 space-y-2">{detail.vouchers.length ? detail.vouchers.map((voucher) => <div key={voucher.id} className="flex justify-between gap-3 text-sm"><span>{voucher.voucherCode} × {voucher.quantity}</span><strong>{formatBarEuro(voucher.reimbursementTotalCents)}</strong></div>) : <p className="text-sm text-zinc-500">None.</p>}</div><p className="mt-3 border-t border-zinc-100 pt-3 text-right font-black">{formatBarEuro(detail.voucherReimbursementCents)}</p></div>
                           <div className="rounded-2xl bg-white p-4"><h3 className="font-black">Bar</h3><div className="mt-3 space-y-2">{detail.barItems.length ? detail.barItems.map((item) => <div key={item.id} className="flex justify-between gap-3 text-sm"><span>{item.itemName} × {item.quantity}</span><strong>{formatBarEuro(item.lineTotalCents)}</strong></div>) : <p className="text-sm text-zinc-500">No Bar sales.</p>}</div><p className="mt-3 border-t border-zinc-100 pt-3 text-right font-black">{formatBarEuro(detail.barSalesCents)}</p></div>
                           <EndOfDayReconciliation {...detail} />

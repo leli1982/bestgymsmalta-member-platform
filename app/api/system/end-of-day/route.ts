@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { validBarPayment } from "@/lib/endOfDayReconciliationCore";
-import { calculateEndOfDayTotals, type EndOfDayBarItem, type EndOfDayExpense, type EndOfDayPaymentRow } from "@/lib/endOfDayCore";
+import { calculateEndOfDayTotals, summarizeEndOfDayVoucherUsage, type EndOfDayVoucherUsageRow, type EndOfDayBarItem, type EndOfDayExpense, type EndOfDayPaymentRow } from "@/lib/endOfDayCore";
 import { isValidCalendarDate, todayMaltaDate } from "@/lib/maltaDate";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireSuperAdmin, requireSystemPermission } from "@/lib/systemAuth";
@@ -191,6 +191,62 @@ async function staffPreview(request: NextRequest) {
   }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
+
+async function loadVoucherUsage(supabase: ReturnType<typeof getSupabaseAdmin>, report: {
+  id: string; gymId: string; shiftStartedAt: string | null; shiftEndedAt: string | null;
+}) {
+  const start = report.shiftStartedAt;
+  const end = report.shiftEndedAt;
+  if (!start || !end || !Number.isFinite(Date.parse(start)) || !Number.isFinite(Date.parse(end))) return null;
+
+  // Match the closing RPC's inclusive first shift / exclusive following shift boundary.
+  const prior = await supabase.from("bgm_end_of_day_reports").select("id")
+    .eq("gym_id", report.gymId).eq("shift_ended_at", start).neq("id", report.id).limit(1);
+  if (prior.error) throw prior.error;
+  const lower = prior.data?.length ? "gt" : "gte";
+  // Use the same timestamp precedence as the closing RPC (receipt, activation, submission).
+  const cutoff = [
+    `and(payment_received_at.${lower}.${start},payment_received_at.lte.${end})`,
+    `and(payment_received_at.is.null,activated_at.${lower}.${start},activated_at.lte.${end})`,
+    `and(payment_received_at.is.null,activated_at.is.null,submitted_at.${lower}.${start},submitted_at.lte.${end})`,
+  ].join(",");
+  const rows: EndOfDayVoucherUsageRow[] = [];
+  const pageSize = 200;
+  for (let offset = 0; ; offset += pageSize) {
+    const payments = await supabase.from("bgm_end_of_day_paid_applications")
+      .select("id,application_kind,payment_method,final_amount_cents,discount_code_snapshot,discount_reimbursement_cents_snapshot")
+      .eq("enrollment_gym_id", report.gymId).in("application_kind", ["new", "renewal"])
+      .not("discount_code_snapshot", "is", null).or(cutoff)
+      .order("id").range(offset, offset + pageSize - 1);
+    if (payments.error) throw payments.error;
+    const batch = payments.data || [];
+    if (!batch.length) break;
+    const snapshots = await supabase.from("bgm_membership_applications")
+      .select("id,base_price_cents,discount_amount_cents,discount_code_snapshot,final_amount_cents")
+      .eq("enrollment_gym_id", report.gymId).in("id", batch.map(row => row.id));
+    if (snapshots.error) throw snapshots.error;
+    const byId = new Map((snapshots.data || []).map(row => [row.id, row]));
+    for (const payment of batch) {
+      const snapshot = byId.get(payment.id);
+      if (!snapshot || snapshot.discount_code_snapshot !== payment.discount_code_snapshot ||
+          snapshot.final_amount_cents !== payment.final_amount_cents) {
+        throw new Error("Voucher payment record changed during report read");
+      }
+      rows.push({
+        applicationKind: payment.application_kind,
+        paymentMethod: payment.payment_method,
+        finalAmountCents: payment.final_amount_cents,
+        discountCodeSnapshot: payment.discount_code_snapshot,
+        discountReimbursementCentsSnapshot: payment.discount_reimbursement_cents_snapshot,
+        basePriceCents: snapshot.base_price_cents,
+        discountAmountCents: snapshot.discount_amount_cents,
+      });
+    }
+    if (batch.length < pageSize) break;
+  }
+  return summarizeEndOfDayVoucherUsage(rows);
+}
+
 async function adminGet(request: NextRequest) {
   const auth = await requireSuperAdmin(request);
   if (auth.error || !auth.context) return auth.error;
@@ -199,7 +255,14 @@ async function adminGet(request: NextRequest) {
   if (reportId) {
     const report = await loadReportDetails(supabase, reportId);
     if (!report) return jsonError("End of Day report not found.", 404);
-    return NextResponse.json({ report }, { headers: { "Cache-Control": "private, no-store" } });
+    // Optional read-only reporting: a lookup failure must never prevent access to the saved report.
+    let voucherUsage: Awaited<ReturnType<typeof loadVoucherUsage>> = null;
+    try {
+      voucherUsage = await loadVoucherUsage(supabase, report);
+    } catch (error) {
+      console.error("End of Day voucher usage read failed", error);
+    }
+    return NextResponse.json({ report: { ...report, voucherUsage } }, { headers: { "Cache-Control": "private, no-store" } });
   }
 
   const gymId = clean(request.nextUrl.searchParams.get("gymId"));

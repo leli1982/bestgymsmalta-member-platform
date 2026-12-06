@@ -3,7 +3,7 @@ import {
   discountAmountCents,
   normalizeDiscountCode,
 } from "@/lib/membershipSettingsCore";
-import { buildVoucherQuote, effectiveVoucherExtension, effectiveVoucherDays, extendVoucherExpiry, isVoucherEligible, type VoucherApplication, type VoucherTerms } from "@/lib/voucherDurationCore";
+import { fixedVoucherPrice, buildVoucherQuote, effectiveVoucherExtension, effectiveVoucherDays, extendVoucherExpiry, isVoucherEligible, type VoucherApplication, type VoucherTerms } from "@/lib/voucherDurationCore";
 import { todayMaltaDate } from "@/lib/maltaDate";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireSystemPermission } from "@/lib/systemAuth";
@@ -112,7 +112,7 @@ export async function POST(
     const discountResult = await supabase
       .from("bgm_discount_codes")
       .select(
-        "id, code, percentage, active, valid_from, valid_until, max_uses, successful_uses, requires_verification, reimbursement_value_cents, extension_months, extension_days, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_days, bonus_valid_from, bonus_valid_until"
+        "id, code, percentage, fixed_prices_cents, active, valid_from, valid_until, max_uses, successful_uses, requires_verification, reimbursement_value_cents, extension_months, extension_days, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_days, bonus_valid_from, bonus_valid_until"
       )
       .eq("code", code)
       .maybeSingle();
@@ -150,7 +150,13 @@ export async function POST(
     }
     const voucherQuote = buildVoucherQuote(terms, context, today);
     const extendedExpiryDate = context.expiry_date ? extendVoucherExpiry(context.expiry_date, extensionMonths, extensionDays) : null;
-    const amount = discount.percentage === 0 ? 0 : discountAmountCents(basePriceCents, discount.percentage);
+    let fixedPrice: number | null;
+    try {
+      fixedPrice = fixedVoucherPrice(terms, context.duration_key, basePriceCents);
+    } catch (error) {
+      return NextResponse.json({ error: error instanceof Error ? error.message : "Fixed voucher price unavailable." }, { status: 409 });
+    }
+    const amount = fixedPrice !== null ? basePriceCents - fixedPrice : discount.percentage === 0 ? 0 : discountAmountCents(basePriceCents, discount.percentage);
     const finalAmount = Math.max(basePriceCents - amount, 0);
 
     let approvalStatus = "not_required";
@@ -189,6 +195,7 @@ export async function POST(
     return NextResponse.json({
       code: discount.code,
       percentage: discount.percentage,
+      fixedPriceCents: fixedPrice,
       basePriceCents,
       discountAmountCents: amount,
       finalAmountCents: finalAmount,

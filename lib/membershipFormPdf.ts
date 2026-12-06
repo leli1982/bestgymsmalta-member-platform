@@ -89,7 +89,7 @@ export function buildMembershipFormPdf(application: PrintableApplication, partic
     `Email: ${clean(participant.email) || "—"}`,
     `Next of kin: ${clean(participant.nextOfKin) || "—"}`,
     `Base price: ${money(application.basePriceCents, application.currency)}`,
-    `Discount: ${application.discountPercentage || 0}% · ${money(application.discountAmountCents, application.currency)}${application.discountCode ? ` · ${application.discountCode}` : ""}${voucherExtensionLabel(application.voucherExtensionMonths, application.voucherExtensionDays) ? ` · ${voucherExtensionLabel(application.voucherExtensionMonths, application.voucherExtensionDays)}` : ""}`,
+    `Discount: ${!application.discountPercentage && (application.discountAmountCents || 0) > 0 ? "Fixed price" : `${application.discountPercentage || 0}%`} · ${money(application.discountAmountCents, application.currency)}${application.discountCode ? ` · ${application.discountCode}` : ""}${voucherExtensionLabel(application.voucherExtensionMonths, application.voucherExtensionDays) ? ` · ${voucherExtensionLabel(application.voucherExtensionMonths, application.voucherExtensionDays)}` : ""}`,
     `Final amount: ${money(application.finalAmountCents, application.currency)}`,
     `Payment method: ${paymentMethod}`,
     `Payment staff: ${clean(application.paymentStaffName) || "—"}`,

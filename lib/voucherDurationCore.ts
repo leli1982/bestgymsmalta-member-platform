@@ -1,4 +1,24 @@
 import { isValidCalendarDate } from "./maltaDate.ts";
+export const FIXED_PRICE_DURATION_KEYS = ["1_week", "2_weeks", "1_month", "3_months", "6_months", "1_year"] as const;
+export type FixedVoucherPrices = Record<string, number>;
+export function parseFixedVoucherPrices(value: unknown): FixedVoucherPrices | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "object" || Array.isArray(value)) throw new Error("Enter fixed prices by membership duration.");
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (!entries.length || entries.some(([key, amount]) =>
+    !(FIXED_PRICE_DURATION_KEYS as readonly string[]).includes(key) ||
+    typeof amount !== "number" || !Number.isSafeInteger(amount) || amount <= 0 || amount > 99999999
+  )) throw new Error("Fixed prices must be positive integer cents for eligible membership durations. Single sessions are excluded.");
+  return Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b))) as FixedVoucherPrices;
+}
+export function fixedVoucherPrice(voucher: { fixed_prices_cents?: FixedVoucherPrices | null }, duration: string, base: number): number | null {
+  if (voucher.fixed_prices_cents == null) return null;
+  const amount = voucher.fixed_prices_cents[duration];
+  if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(base) || amount > base) {
+    throw new Error("Fixed voucher price is unavailable or above the membership base price.");
+  }
+  return amount;
+}
 
 /** Voucher promotion terms are separate from purchased duration and price. */
 export const PROMOTION_FIELDS = "extension_months, extension_days, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids";
@@ -43,6 +63,7 @@ export function parseTimedVoucherBonus(body: Record<string, unknown>, percentage
 }
 
 export type VoucherPromotion = TimedVoucherBonus & {
+  fixed_prices_cents?: FixedVoucherPrices | null;
   extension_months: number;
   eligible_duration_keys: string[] | null;
   eligible_membership_types: string[] | null;
@@ -76,13 +97,14 @@ export type VoucherTerms = VoucherPromotion & {
 };
 
 export function hasAdvancedVoucherTerms(voucher: VoucherPromotion): boolean {
-  return voucher.extension_months > 0 || (voucher.extension_days || 0) > 0 || voucher.eligible_duration_keys !== null ||
+  return voucher.fixed_prices_cents != null || voucher.extension_months > 0 || (voucher.extension_days || 0) > 0 || voucher.eligible_duration_keys !== null ||
     voucher.eligible_membership_types !== null || voucher.eligible_application_kinds !== null ||
     voucher.eligible_gym_ids !== null;
 }
 
 export function isVoucherEligible(voucher: VoucherPromotion, application: Pick<VoucherApplication, "membership_type" | "duration_key" | "application_kind" | "enrollment_gym_id">): boolean {
   return ((voucher.extension_months === 0 && !voucher.extension_days) || application.duration_key !== "1_session") &&
+    (!voucher.fixed_prices_cents || Object.prototype.hasOwnProperty.call(voucher.fixed_prices_cents, application.duration_key)) &&
     (!voucher.eligible_duration_keys || voucher.eligible_duration_keys.includes(application.duration_key)) &&
     (!voucher.eligible_membership_types || voucher.eligible_membership_types.includes(application.membership_type)) &&
     (!voucher.eligible_application_kinds || voucher.eligible_application_kinds.includes(application.application_kind)) &&
@@ -124,6 +146,7 @@ export function buildVoucherQuote(voucher: VoucherTerms, application: VoucherApp
         eligibleGymIds: voucher.eligible_gym_ids,
       } : {}),
       ...(effectiveDays > 0 ? { extensionDays: effectiveDays } : {}),
+      ...(voucher.fixed_prices_cents != null ? { fixedPricesCents: voucher.fixed_prices_cents } : {}),
     },
     applicationId: application.id,
     membershipType: application.membership_type,
