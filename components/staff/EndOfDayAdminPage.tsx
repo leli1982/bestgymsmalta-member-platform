@@ -122,6 +122,7 @@ export default function EndOfDayAdminPage() {
       if (!response.ok) throw new Error(payload.error || "Could not load End of Day reports.");
       setReports(payload.reports || []);
       setDetails({});
+      setOpenId("");
       setDailyTotals(payload.dailyTotals || []);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Could not load End of Day reports.");
