@@ -1,7 +1,7 @@
 "use client";
 
 
-import { voucherExtensionLabel } from "@/lib/voucherDurationCore";
+import { FIXED_PRICE_DURATION_KEYS, voucherExtensionLabel, type FixedVoucherPrices } from "@/lib/voucherDurationCore";
 import { formatEuropeanDateTime } from "@/lib/europeanDate";
 
 import EuropeanDateInput from "@/components/ui/EuropeanDateInput";
@@ -47,6 +47,7 @@ type DiscountCode = {
   id: string;
   code: string;
   percentage: number;
+  fixedPricesCents?: FixedVoucherPrices | null;
   extensionMonths: number;
   extensionDays: number;
   bonusMonths: number;
@@ -175,6 +176,8 @@ export default function MembershipSettingsAdmin() {
     id: "",
     code: "",
     percentage: "",
+    fixedPricing: false,
+    fixedPrices: {} as Record<string, string>,
     extensionMonths: "0",
     extensionDays: "0",
     bonusMonths: "0",
@@ -352,7 +355,8 @@ export default function MembershipSettingsAdmin() {
       action: "save_discount_code",
       id: discountDraft.id || undefined,
       code: discountDraft.code,
-      percentage,
+      percentage: discountDraft.fixedPricing ? 0 : percentage,
+      fixedPricesCents: discountDraft.fixedPricing ? Object.fromEntries(Object.entries(discountDraft.fixedPrices).filter(([, value]) => value.trim() !== "").map(([key, value]) => [key, Math.round(Number(value.trim().replace(",", ".")) * 100)])) : null,
       extensionMonths: Number(discountDraft.extensionMonths || 0),
       extensionDays: Number(discountDraft.extensionDays || 0),
       bonusMonths: Number(discountDraft.bonusMonths || 0),
@@ -370,7 +374,7 @@ export default function MembershipSettingsAdmin() {
       maxUses,
     });
     if (result) {
-      setDiscountDraft({ id: "", code: "", percentage: "", extensionMonths: "0", extensionDays: "0", bonusMonths: "0", bonusDays: "0", bonusValidFrom: "", bonusValidUntil: "", eligibleDurationKeys: [], eligibleMembershipTypes: [], eligibleApplicationKinds: [], eligibleGymIds: [], validFrom: "", validUntil: "", maxUses: "", active: true, requiresVerification: false });
+      setDiscountDraft({ id: "", code: "", percentage: "", fixedPricing: false, fixedPrices: {}, extensionMonths: "0", extensionDays: "0", bonusMonths: "0", bonusDays: "0", bonusValidFrom: "", bonusValidUntil: "", eligibleDurationKeys: [], eligibleMembershipTypes: [], eligibleApplicationKinds: [], eligibleGymIds: [], validFrom: "", validUntil: "", maxUses: "", active: true, requiresVerification: false });
       setMessage("Discount code saved.");
     }
   }
@@ -385,6 +389,8 @@ export default function MembershipSettingsAdmin() {
       id: discount.id,
       code: discount.code,
       percentage: String(discount.percentage),
+      fixedPricing: discount.fixedPricesCents != null,
+      fixedPrices: Object.fromEntries(Object.entries(discount.fixedPricesCents || {}).map(([key, cents]) => [key, (cents / 100).toFixed(2)])),
       extensionMonths: String(discount.extensionMonths || 0),
       extensionDays: String(discount.extensionDays || 0),
       bonusMonths: String(discount.bonusMonths || 0),
@@ -532,14 +538,19 @@ export default function MembershipSettingsAdmin() {
             </section>
 
             <section id="discount-editor" className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm sm:p-6">
-              <SectionTitle title="Discount Codes & Duration Vouchers" copy="Set a percentage discount, free months, or both. Zero percent is valid with free months. Usage counts increase only on paid activation." />
+              <SectionTitle title="Discount Codes & Duration Vouchers" copy="Set a percentage discount, free time or fixed prices by duration. Usage counts increase only on paid activation." />
               <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
                 <label className="text-xs font-black text-zinc-600">Discount code
                   <input value={discountDraft.code} onChange={(event) => setDiscountDraft((current) => ({ ...current, code: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm font-bold text-zinc-950" placeholder="WELCOME10" />
                 </label>
-                <label className="text-xs font-black text-zinc-600">Percentage
-                  <input inputMode="decimal" value={discountDraft.percentage} onChange={(event) => setDiscountDraft((current) => ({ ...current, percentage: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm font-bold text-zinc-950" placeholder="36.7" />
+                <label className="text-xs font-black text-zinc-600">Voucher pricing
+                  <select value={discountDraft.fixedPricing ? "fixed" : "percentage"} onChange={(event) => setDiscountDraft((current) => ({ ...current, fixedPricing: event.target.value === "fixed", ...(event.target.value === "fixed" ? { percentage: "0", extensionMonths: "0", extensionDays: "0", bonusMonths: "0", bonusDays: "0", bonusValidFrom: "", bonusValidUntil: "", eligibleDurationKeys: current.eligibleDurationKeys.filter(key => key !== "1_session") } : {}) }))} className="mt-1.5 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm font-bold text-zinc-950">
+                    <option value="percentage">Percentage / free time</option><option value="fixed">Fixed prices by duration</option>
+                  </select>
                 </label>
+                {!discountDraft.fixedPricing && <label className="text-xs font-black text-zinc-600">Percentage
+                  <input inputMode="decimal" value={discountDraft.percentage} onChange={(event) => setDiscountDraft((current) => ({ ...current, percentage: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm font-bold text-zinc-950" placeholder="36.7" />
+                </label>}
                 <label className="text-xs font-black text-zinc-600">Valid from
                   <EuropeanDateInput value={discountDraft.validFrom} onValueChange={(value) => setDiscountDraft((current) => ({ ...current, validFrom: value }))} className="mt-1.5 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm font-bold text-zinc-950" />
                 </label>
@@ -553,7 +564,15 @@ export default function MembershipSettingsAdmin() {
                   <input type="checkbox" checked={discountDraft.active} onChange={(event) => setDiscountDraft((current) => ({ ...current, active: event.target.checked }))} /> Active
                 </label>
               </div>
+              {discountDraft.fixedPricing && <fieldset className="mt-4 rounded-xl border border-zinc-200 p-4">
+                <legend className="px-1 text-xs font-black">Fixed membership prices (EUR)</legend>
+                <p className="mb-3 text-xs text-zinc-500">Enter the exact final price. Leave durations blank to exclude them. Single sessions remain bar sales.</p>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {FIXED_PRICE_DURATION_KEYS.map(key => <label key={key} className="text-xs font-black text-zinc-600">{durationLabels[key]}<input inputMode="decimal" value={discountDraft.fixedPrices[key] || ""} onChange={(event) => setDiscountDraft(current => ({ ...current, fixedPrices: { ...current.fixedPrices, [key]: event.target.value } }))} placeholder="Not eligible" className="mt-1.5 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm font-bold text-zinc-950" /></label>)}
+                </div>
+              </fieldset>}
               <div className="mt-4 space-y-4 rounded-xl border border-zinc-200 p-4">
+                {!discountDraft.fixedPricing && <>
                 <div className="grid gap-3 sm:grid-cols-2"><label className="block text-xs font-black text-zinc-600">Additional free months
                   <input type="number" min="0" max="120" step="1" value={discountDraft.extensionMonths} onChange={(event) => setDiscountDraft((current) => ({ ...current, extensionMonths: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm font-bold text-zinc-950" />
                 </label><label className="block text-xs font-black text-zinc-600">Additional free days<input type="number" min="0" max="365" step="1" value={discountDraft.extensionDays} onChange={(event) => setDiscountDraft((current) => ({ ...current, extensionDays: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm font-bold text-zinc-950" /></label></div>
@@ -567,9 +586,9 @@ export default function MembershipSettingsAdmin() {
                     <label className="text-xs font-black text-zinc-600">Bonus starts<EuropeanDateInput value={discountDraft.bonusValidFrom} onValueChange={(value) => setDiscountDraft((current) => ({ ...current, bonusValidFrom: value }))} className="mt-1.5 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm font-bold text-zinc-950" /></label>
                     <label className="text-xs font-black text-zinc-600">Bonus ends (inclusive)<EuropeanDateInput value={discountDraft.bonusValidUntil} onValueChange={(value) => setDiscountDraft((current) => ({ ...current, bonusValidUntil: value }))} className="mt-1.5 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm font-bold text-zinc-950" /></label>
                   </div>
-                </fieldset>
+                </fieldset></>}
                 {([
-                  { key: "eligibleDurationKeys", label: "Eligible purchased durations", options: durations.filter((key) => !((Number(discountDraft.extensionMonths) > 0 || Number(discountDraft.extensionDays) > 0) && key === "1_session")).map((key) => ({ id: key, name: durationLabels[key] })) },
+                  { key: "eligibleDurationKeys", label: "Eligible purchased durations", options: durations.filter((key) => discountDraft.fixedPricing ? (FIXED_PRICE_DURATION_KEYS as readonly string[]).includes(key) : !((Number(discountDraft.extensionMonths) > 0 || Number(discountDraft.extensionDays) > 0) && key === "1_session")).map((key) => ({ id: key, name: durationLabels[key] })) },
                   { key: "eligibleMembershipTypes", label: "Eligible membership categories", options: membershipTypes.map((key) => ({ id: key, name: typeLabels[key] })) },
                   { key: "eligibleApplicationKinds", label: "Eligible application types", options: [{ id: "new", name: "New memberships" }, { id: "renewal", name: "Renewals" }] },
                   { key: "eligibleGymIds", label: "Eligible gyms", options: (settings.gyms || []).map((gym) => ({ id: gym.id, name: gym.name })) },
@@ -595,7 +614,7 @@ export default function MembershipSettingsAdmin() {
                 <span className="text-xs font-semibold text-zinc-600">Super Admin approval is required before Staff can activate a membership with this voucher.</span>
               </label>
               <div className="mt-4 flex justify-end gap-2">
-                {discountDraft.id && <button type="button" onClick={() => setDiscountDraft({ id: "", code: "", percentage: "", extensionMonths: "0", extensionDays: "0", bonusMonths: "0", bonusDays: "0", bonusValidFrom: "", bonusValidUntil: "", eligibleDurationKeys: [], eligibleMembershipTypes: [], eligibleApplicationKinds: [], eligibleGymIds: [], validFrom: "", validUntil: "", maxUses: "", active: true, requiresVerification: false })} className="rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-black">Cancel edit</button>}
+                {discountDraft.id && <button type="button" onClick={() => setDiscountDraft({ id: "", code: "", percentage: "", fixedPricing: false, fixedPrices: {}, extensionMonths: "0", extensionDays: "0", bonusMonths: "0", bonusDays: "0", bonusValidFrom: "", bonusValidUntil: "", eligibleDurationKeys: [], eligibleMembershipTypes: [], eligibleApplicationKinds: [], eligibleGymIds: [], validFrom: "", validUntil: "", maxUses: "", active: true, requiresVerification: false })} className="rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-black">Cancel edit</button>}
                 <button type="button" disabled={saving} onClick={() => void saveDiscountCode()} className="rounded-xl bg-zinc-950 px-4 py-2.5 text-sm font-black text-white disabled:opacity-50">{discountDraft.id ? "Update Discount" : "Save Discount"}</button>
               </div>
 
@@ -606,7 +625,8 @@ export default function MembershipSettingsAdmin() {
                   <div key={discount.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 p-4">
                     <div>
                       <div className="flex flex-wrap items-center gap-2"><span className="font-black">{discount.code}</span><span className={`rounded-full px-2 py-1 text-[10px] font-black ${discount.active ? "bg-emerald-50 text-emerald-700" : "bg-zinc-100 text-zinc-500"}`}>{discount.active ? "ACTIVE" : "INACTIVE"}</span>{discount.requiresVerification ? <span className="rounded-full bg-orange-100 px-2 py-1 text-[10px] font-black text-orange-800">VERIFICATION REQUIRED</span> : null}</div>
-                      <p className="mt-1 text-xs font-semibold text-zinc-500">{[discount.percentage > 0 ? `${discount.percentage}% off` : "", voucherExtensionLabel(discount.extensionMonths, discount.extensionDays)].filter(Boolean).join(" · ")} · {discount.successfulUses}{discount.maxUses ? ` / ${discount.maxUses}` : ""} successful uses · {discount.validFrom || "No start"} → {discount.validUntil || "No expiry"}</p>
+                      <p className="mt-1 text-xs font-semibold text-zinc-500">{[discount.fixedPricesCents ? "Fixed prices" : discount.percentage > 0 ? `${discount.percentage}% off` : "", voucherExtensionLabel(discount.extensionMonths, discount.extensionDays)].filter(Boolean).join(" · ")} · {discount.successfulUses}{discount.maxUses ? ` / ${discount.maxUses}` : ""} successful uses · {discount.validFrom || "No start"} → {discount.validUntil || "No expiry"}</p>
+                      {discount.fixedPricesCents && <p className="mt-1 text-xs font-semibold text-zinc-700">{FIXED_PRICE_DURATION_KEYS.filter(key => discount.fixedPricesCents?.[key] != null).map(key => durationLabels[key] + " €" + (discount.fixedPricesCents![key] / 100).toFixed(2)).join(" · ")}</p>}
                       {(discount.bonusMonths > 0 || discount.bonusDays > 0) && <p className="mt-1 text-xs font-bold text-emerald-700">Timed bonus: {voucherExtensionLabel(discount.bonusMonths, discount.bonusDays)} · {discount.bonusValidFrom?.split("-").reverse().join("/")} – {discount.bonusValidUntil?.split("-").reverse().join("/")} inclusive</p>}
                     </div>
                     <div className="flex gap-2">
