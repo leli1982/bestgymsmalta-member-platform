@@ -215,7 +215,7 @@ export default function MembershipA4Sheet({
       ? `Other — ${application.paymentOtherText || "—"}`
       : application.paymentMethod;
   const discount = [
-    application.discountPercentage ? `${application.discountPercentage}% (${money(application.discountAmountCents, application.currency)})` : "No price discount",
+    application.discountPercentage ? `${application.discountPercentage}% (${money(application.discountAmountCents, application.currency)})` : (application.discountAmountCents || 0) > 0 ? `Fixed price (${money(application.discountAmountCents, application.currency)} discount)` : "No price discount",
     voucherExtensionLabel(application.voucherExtensionMonths, application.voucherExtensionDays),
     application.discountCode || "",
   ].filter(Boolean).join(" · ");

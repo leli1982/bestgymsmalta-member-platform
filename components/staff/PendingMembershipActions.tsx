@@ -43,6 +43,7 @@ export default function PendingMembershipActions() {
   const [discountPreviews, setDiscountPreviews] = useState<Record<string, {
     code: string;
     percentage: number;
+    fixedPriceCents?: number | null;
     basePriceCents: number;
     discountAmountCents: number;
     finalAmountCents: number;
@@ -332,7 +333,7 @@ export default function PendingMembershipActions() {
 
                   <div className="mt-4 grid gap-2 sm:grid-cols-3">
                     <div className="rounded-xl bg-white p-3"><p className="text-[11px] font-black uppercase text-zinc-400">Base Price</p><p className="mt-1 font-black">€{(((discountPreviews[application.id]?.basePriceCents ?? application.basePriceCents ?? 0) / 100)).toFixed(2)}</p></div>
-                    <div className="rounded-xl bg-white p-3"><p className="text-[11px] font-black uppercase text-zinc-400">Discount</p><p className="mt-1 font-black">{discountPreviews[application.id] ? `${discountPreviews[application.id].percentage}%` : "No discount"}</p></div>
+                    <div className="rounded-xl bg-white p-3"><p className="text-[11px] font-black uppercase text-zinc-400">Discount</p><p className="mt-1 font-black">{discountPreviews[application.id] ? (discountPreviews[application.id].fixedPriceCents != null ? "Fixed price" : `${discountPreviews[application.id].percentage}%`) : "No discount"}</p></div>
                     <div className="rounded-xl bg-white p-3"><p className="text-[11px] font-black uppercase text-zinc-400">Final Total</p><p className="mt-1 font-black">€{(((discountPreviews[application.id]?.finalAmountCents ?? application.basePriceCents ?? 0) / 100)).toFixed(2)}</p></div>
                   </div>
 

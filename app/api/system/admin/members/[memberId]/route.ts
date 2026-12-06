@@ -141,7 +141,7 @@ export async function GET(
     const roles = new Map(linkRows.map((row) => [row.membership_id, row.member_role]));
     const [voucherResult, legacyCorrectionResult] = await Promise.all([
       db.from("bgm_discount_codes")
-        .select("id,code,percentage,active,valid_from,valid_until,max_uses,successful_uses")
+        .select("id,code,percentage,active,valid_from,valid_until,max_uses,successful_uses").is("fixed_prices_cents", null)
         .eq("extension_months", 0)
         .eq("extension_days", 0)
         .is("eligible_duration_keys", null).is("eligible_membership_types", null)

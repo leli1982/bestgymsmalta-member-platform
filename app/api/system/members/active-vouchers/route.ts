@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
     const supabase = getSupabaseAdmin();
     const applicationId = request.nextUrl.searchParams.get("applicationId");
     const applicationResult = applicationId ? await supabase.from("bgm_membership_applications")
-      .select("id, enrollment_gym_id, membership_type, duration_key, application_kind, status")
+      .select("id, enrollment_gym_id, membership_type, duration_key, application_kind, status, base_price_cents")
       .eq("id", applicationId).maybeSingle() : null;
     if (applicationResult?.error) throw applicationResult.error;
     const application = applicationResult?.data;
@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
     }
     const result = await supabase
       .from("bgm_discount_codes")
-      .select("id, code, percentage, requires_verification, active, valid_from, valid_until, max_uses, successful_uses, extension_months, extension_days, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_days, bonus_valid_from, bonus_valid_until")
+      .select("id, code, percentage, fixed_prices_cents, requires_verification, active, valid_from, valid_until, max_uses, successful_uses, extension_months, extension_days, eligible_duration_keys, eligible_membership_types, eligible_application_kinds, eligible_gym_ids, bonus_months, bonus_days, bonus_valid_from, bonus_valid_until")
       .eq("active", true)
       .order("code", { ascending: true });
 
@@ -57,7 +57,8 @@ export async function GET(request: NextRequest) {
     const vouchers = ((result.data || []) as VoucherRow[])
       .filter((voucher) => voucherAvailableToday(voucher, today, reservedByVoucher.get(voucher.id) || 0))
       .filter((voucher) => application ? isVoucherEligible(voucher, application) : !hasAdvancedVoucherTerms(voucher))
-      .map((voucher) => ({ code: voucher.code, percentage: voucher.percentage, requiresVerification: voucher.requires_verification, extensionMonths: application?.duration_key === "1_session" ? 0 : effectiveVoucherExtension(voucher, today), extensionDays: application?.duration_key === "1_session" ? 0 : effectiveVoucherDays(voucher, today) }));
+      .filter((voucher) => !voucher.fixed_prices_cents || (application != null && typeof application.base_price_cents === "number" && voucher.fixed_prices_cents[application.duration_key] <= application.base_price_cents))
+      .map((voucher) => ({ code: voucher.code, percentage: voucher.percentage, fixedPriceCents: voucher.fixed_prices_cents && application ? voucher.fixed_prices_cents[application.duration_key] : null, requiresVerification: voucher.requires_verification, extensionMonths: application?.duration_key === "1_session" ? 0 : effectiveVoucherExtension(voucher, today), extensionDays: application?.duration_key === "1_session" ? 0 : effectiveVoucherDays(voucher, today) }));
 
     return NextResponse.json(
       { vouchers },
