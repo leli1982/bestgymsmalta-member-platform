@@ -349,6 +349,10 @@ export default function MembershipSettingsAdmin() {
   }
 
   async function saveDiscountCode() {
+    if (discountDraft.fixedPricing && Object.values(discountDraft.fixedPrices).some(value => value.trim() !== "" && !/^\d+(?:[.,]\d{1,2})?$/.test(value.trim()))) {
+      setMessage("Enter fixed prices in euros with up to two decimal places.");
+      return;
+    }
     const percentage = Number(discountDraft.percentage.trim().replace(",", "."));
     const maxUses = discountDraft.maxUses.trim() ? Number(discountDraft.maxUses) : null;
     const result = await postAction({

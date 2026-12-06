@@ -1,6 +1,7 @@
 -- REVIEWED DRAFT ONLY: apply through normal SQL editor/migration workflow, TEST first.
 -- No data insertion or changes to existing vouchers. All prior functions checked.
 begin;
+set local search_path=public,extensions;
 set local lock_timeout='3s';
 set local statement_timeout='120s';
 do $preflight$
