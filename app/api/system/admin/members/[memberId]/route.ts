@@ -65,6 +65,7 @@ export async function GET(
         expiry_date: row.expiry_date,
         updated_at: row.updated_at,
         participantCount: participantCounts.get(row.id) || 0,
+        membership_type: row.membership_type,
       }))
     );
     const cancellationEdit = resolveMemberCancellation({
