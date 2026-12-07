@@ -19,11 +19,17 @@ test("legacy expiry corrections preserve unknown historical start dates", () => 
   assert.equal(legacy.membershipId, null);
   assert.match(legacy.reason, /verified start date/);
 });
-test("only an unambiguous current unshared record is eligible for a date correction", () => {
+test("only an unambiguous current individual or active couples record is eligible for date correction", () => {
   assert.equal(resolveMemberDateEdit("2026-10-01", null, [base]).membershipId, id);
   assert.equal(resolveMemberDateEdit("2026-10-01", null, [base, { ...base, id: "00000000-0000-4000-8000-000000000124", expiry_date: "2026-09-01" }]).membershipId, id);
   assert.equal(resolveMemberDateEdit("2026-10-01", null, [base, { ...base, id: "00000000-0000-4000-8000-000000000124" }]).allowed, false);
   assert.equal(resolveMemberDateEdit("2026-10-01", null, [{ ...base, participantCount: 2 }]).allowed, false);
+  const couples = { ...base, participantCount: 2, membership_type: "couples" };
+  assert.equal(resolveMemberDateEdit("2026-10-01", null, [couples]).allowed, true);
+  assert.match(resolveMemberDateEdit("2026-10-01", null, [couples]).reason, /both linked partners/);
+  assert.equal(resolveMemberDateEdit("2026-10-01", null, [{ ...couples, participantCount: 1 }]).allowed, false);
+  assert.equal(resolveMemberDateEdit("2026-10-01", null, [{ ...couples, participantCount: 3 }]).allowed, false);
+  assert.equal(resolveMemberDateEdit("2026-10-01", null, [{ ...couples, status: "cancelled" }]).allowed, false);
   assert.equal(resolveMemberDateEdit("2026-10-01", null, [{ ...base, status: "cancelled" }]).allowed, false);
   assert.equal(resolveMemberDateEdit("2026-10-01", null, [{ ...base, expiry_date: "2026-09-01" }]).allowed, false);
   assert.equal(resolveMemberDateEdit(null, null, [base]).allowed, false);
@@ -75,4 +81,14 @@ test("date edit UI is its own action and never submits card/gym/profile fields",
   assert.match(ui, /expectedMembershipUpdatedAt: detail\.dateEdit\.expectedMembershipUpdatedAt/);
   assert.match(ui, /Only enter a historically verified start date|actual date has been verified/);
   assert.match(ui, /shared membership/i);
+});
+
+test("couples RPC locks the contract, checks both current records and audits both updates", () => {
+  const sql = read("supabase/migrations/20261207_180000_couples_membership_date_correction.sql");
+  assert.match(sql, /v_participants = 2 and v_membership.membership_type = 'couples'/);
+  assert.match(sql, /v_partner_matches <> 1/);
+  assert.match(sql, /where id = v_partner.id returning \* into v_partner_after/);
+  assert.match(sql, /'jointCorrection', true/);
+  assert.match(sql, /jsonb_build_array\(p_member_id, v_partner.id\)/);
+  assert.doesNotMatch(sql, /update public\.bgm_membership_applications|update public\.bgm_membership_payment_receipts/i);
 });
