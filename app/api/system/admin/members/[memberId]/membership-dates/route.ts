@@ -48,11 +48,15 @@ export async function PATCH(
       console.error(result.error);
       return NextResponse.json({ error: "Could not correct membership dates. No update was confirmed." }, { status: 500 });
     }
-    await bestEffortSyncGoogleWalletMembers([memberId]).catch(() => undefined);
+    const affectedMemberIds: string[] = Array.isArray(result.data?.affectedMemberIds)
+      ? result.data.affectedMemberIds.filter((id: unknown): id is string => typeof id === "string" && UUID.test(id))
+      : [memberId];
+    await bestEffortSyncGoogleWalletMembers(affectedMemberIds).catch(() => undefined);
     return NextResponse.json({
       ok: true,
       changed: result.data?.changed === true,
       updatedAt: result.data?.updatedAt || null,
+      affectedMemberCount: affectedMemberIds.length,
     }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
   } catch (error) {
     console.error(error);

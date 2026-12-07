@@ -471,10 +471,10 @@ export default function SuperAdminMemberEditor({ memberId }: { memberId: string 
               </div>
               <div className="mt-5 rounded-2xl border border-zinc-200 bg-zinc-50 p-4">
                 <h3 className="text-base font-black text-zinc-950">Correct current membership dates</h3>
-                <p className="mt-2 text-sm text-zinc-600">This is a correction of an existing membership, not a renewal or payment. Changing expiry can change scanner access for an active member. Inactive or cancelled status will not be reactivated. Past visits, application/payment snapshots and the original Excel gym stay unchanged.</p>
+                <p className="mt-2 text-sm text-zinc-600">This is a correction of an existing membership, not a renewal or payment. Changing expiry can change scanner access for an active member. Eligible inactive memberships may be reactivated if the corrected dates cover today; cancellations and archives are not overridden. Past visits, application/payment snapshots and the original Excel gym stay unchanged.</p>
                 <p className="mt-2 text-sm font-semibold text-zinc-700">{detail.dateEdit.reason}</p>
-                <p className="mt-2 text-xs text-zinc-600">A shared membership requires a separate joint correction; this form will not change the other member’s dates.</p>
-                {detail.dateEdit.membershipId && <p className="mt-2 text-xs text-zinc-500">Editing the current individual membership record. Previously purchased membership periods and transactions remain historical records.</p>}
+                <p className="mt-2 text-xs text-zinc-600">For a current couples membership, saving a date correction updates both linked members together in one audited operation. Other shared membership types remain blocked.</p>
+                {detail.dateEdit.membershipId && <p className="mt-2 text-xs text-zinc-500">Editing the current membership record. Previously purchased membership periods and transactions remain historical records.</p>}
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   <label className="block text-sm font-bold text-zinc-900">
                     {detail.dateEdit.membershipId ? "Current membership start date" : "Verified start date (optional for legacy imports)"}

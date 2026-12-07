@@ -67,8 +67,8 @@ test("Super Admin profile edits sync the edited member after the audited profile
   assertPostSuccessHook("profile", "bgm_super_admin_update_member_profile", /bestEffortSyncGoogleWalletMembers\(\[memberId\]\)/);
 });
 
-test("membership date corrections sync the edited member after the audited dates RPC", () => {
-  assertPostSuccessHook("dates", "bgm_super_admin_correct_member_dates", /bestEffortSyncGoogleWalletMembers\(\[memberId\]\)/);
+test("membership date corrections sync all affected members after the audited dates RPC", () => {
+  assertPostSuccessHook("dates", "bgm_super_admin_correct_member_dates", /bestEffortSyncGoogleWalletMembers\(affectedMemberIds\)/);
 });
 
 test("individual cancellation changes sync the edited member after the cancellation RPC", () => {
