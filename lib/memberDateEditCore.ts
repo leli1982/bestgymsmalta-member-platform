@@ -14,6 +14,7 @@ export type LinkedMembershipForDates = {
   expiry_date: string;
   updated_at: string;
   participantCount: number;
+  membership_type?: string;
 };
 
 export function validMembershipDate(value: unknown): value is string {
@@ -42,12 +43,15 @@ export function resolveMemberDateEdit(
     reason: "The current membership cannot be identified unambiguously from this member’s expiry date. Review the linked membership records before editing.",
   };
   const current = matching[0];
-  if (current.participantCount !== 1 || current.status === "cancelled") return {
+  const isCouples = current.participantCount === 2 && current.membership_type === "couples" && current.status === "active";
+  if ((!isCouples && (current.participantCount !== 1 || current.membership_type === "couples")) || current.status === "cancelled") return {
     ...base, allowed: false,
-    reason: "This is a shared membership. Dates must be changed for both members together in a separate audited action.",
+    reason: "This shared membership cannot be safely corrected. Review the linked membership records.",
   };
   return {
-    allowed: true, reason: "Current individual membership identified. Original payment and application records will remain unchanged.",
+    allowed: true, reason: isCouples
+      ? "Couples membership: saving dates here automatically updates both linked partners together. Original payment and application records remain unchanged."
+      : "Current individual membership identified. Original payment and application records will remain unchanged.",
     membershipId: current.id, expectedMembershipUpdatedAt: current.updated_at,
     startDate: current.start_date, expiryDate: current.expiry_date,
   };
