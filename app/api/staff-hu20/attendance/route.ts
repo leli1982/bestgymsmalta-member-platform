@@ -59,21 +59,21 @@ export async function POST(request: NextRequest) {
     // Read-only, best-effort display metadata AFTER the attendance RPC commits.
     // Never turn a successful punch into a failed response if a profile lookup fails.
     // Never expose ID card numbers, photo storage paths or personal contact details.
-    let display: { name: string | null; gymName: string | null; recordedAt: string | null } = {
-      name: null, gymName: null, recordedAt: null,
+    let display: { name: string | null; gymName: string | null; recordedAt: string | null; staffNumber: string | null; photoBase64: string | null } = {
+      name: null, gymName: null, recordedAt: null, staffNumber: null, photoBase64: null,
     };
     if (result.outcome === "clocked_in" || result.outcome === "clocked_out") {
       try {
         const [employee, gymName, event] = await Promise.all([
-          db.from("bgm_staff_employees").select("first_name,surname").eq("id", result.result_employee_id).maybeSingle(),
+          db.from("bgm_staff_employees").select("first_name,surname,staff_number,photo_path").eq("id", result.result_employee_id).maybeSingle(),
           db.from("bgm_gyms").select("name").eq("id", result.result_gym_id).maybeSingle(),
           db.from("bgm_staff_punch_events")
-            .select("source_timestamp,employee_id,gym_id")
+            .select("source_timestamp,employee_id,gym_id,terminal_id")
             .eq("id", result.result_punch_event_id).maybeSingle(),
         ]);
         const matchingEvent = !event.error && event.data &&
           event.data.employee_id === result.result_employee_id &&
-          event.data.gym_id === result.result_gym_id;
+          event.data.gym_id === result.result_gym_id && event.data.terminal_id === terminal.id;
         if (matchingEvent && event.data) {
           const stamp = event.data.source_timestamp;
           const parsedStamp = typeof stamp === "string" ? Date.parse(stamp) : NaN;
@@ -83,7 +83,31 @@ export async function POST(request: NextRequest) {
             name: [first, last].filter(Boolean).join(" ").slice(0, 100) || null,
             gymName: gymName.error ? null : (gymName.data?.name || "").slice(0, 80) || null,
             recordedAt: Number.isFinite(parsedStamp) ? new Date(parsedStamp).toISOString() : null,
+            staffNumber: !employee.error && employee.data && Number.isSafeInteger(employee.data.staff_number) && employee.data.staff_number > 0
+              ? "STAFF" + String(employee.data.staff_number).padStart(4, "0") : null,
+            photoBase64: null,
           };
+          // Optional portrait of ONLY the employee whose verified punch just committed.
+          // The private bucket stays private; no URL, storage path or credential is returned.
+          const photoPath = employee.error ? null : employee.data?.photo_path;
+          if (!hu20RealStaffPilotEnabled() && typeof photoPath === "string" &&
+              photoPath.startsWith(`employees/${result.result_employee_id}/`) &&
+              photoPath.endsWith(".webp")) {
+            try {
+              const downloaded = await db.storage.from("bgm-staff-photos").download(photoPath);
+              if (!downloaded.error && downloaded.data &&
+                  downloaded.data.size > 0 && downloaded.data.size <= 5 * 1024 * 1024) {
+                const { default: sharp } = await import("sharp");
+                const jpeg = await sharp(Buffer.from(await downloaded.data.arrayBuffer()), {
+                  limitInputPixels: 4_000_000, failOn: "error",
+                }).rotate().resize(360, 360, { fit: "cover", position: "centre" })
+                  .flatten({ background: "#171717" }).jpeg({ quality: 82 }).toBuffer();
+                if (jpeg.length <= 256 * 1024) display.photoBase64 = jpeg.toString("base64");
+              }
+            } catch {
+              // No portrait is preferable to a failed or repeated punch.
+            }
+          }
         }
       } catch {
         // Attendance is already recorded: optional presentation data must not change its outcome.
