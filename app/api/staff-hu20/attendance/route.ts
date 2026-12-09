@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
     if (result.outcome === "clocked_in" || result.outcome === "clocked_out") {
       try {
         const [employee, gymName, event] = await Promise.all([
-          db.from("bgm_staff_employees").select("first_name,surname,staff_number,photo_path").eq("id", result.result_employee_id).maybeSingle(),
+          db.from("bgm_staff_employees").select("first_name,surname,staff_number,photo_path,id_number").eq("id", result.result_employee_id).maybeSingle(),
           db.from("bgm_gyms").select("name").eq("id", result.result_gym_id).maybeSingle(),
           db.from("bgm_staff_punch_events")
             .select("source_timestamp,employee_id,gym_id,terminal_id")
@@ -90,7 +90,8 @@ export async function POST(request: NextRequest) {
           // Optional portrait of ONLY the employee whose verified punch just committed.
           // The private bucket stays private; no URL, storage path or credential is returned.
           const photoPath = employee.error ? null : employee.data?.photo_path;
-          if (!hu20RealStaffPilotEnabled() && typeof photoPath === "string" &&
+          if (!employee.error && typeof employee.data?.id_number === "string" &&
+              employee.data.id_number.startsWith("HU20-TEST-") && typeof photoPath === "string" &&
               photoPath.startsWith(`employees/${result.result_employee_id}/`) &&
               photoPath.endsWith(".webp")) {
             try {
@@ -102,9 +103,14 @@ export async function POST(request: NextRequest) {
                   limitInputPixels: 4_000_000, failOn: "error",
                 }).rotate().resize(360, 360, { fit: "cover", position: "centre" })
                   .flatten({ background: "#171717" }).jpeg({ quality: 82 }).toBuffer();
-                if (jpeg.length <= 256 * 1024) display.photoBase64 = jpeg.toString("base64");
+                if (jpeg.length <= 256 * 1024) {
+                  display.photoBase64 = jpeg.toString("base64");
+                  console.info("HU20 fictional TEST portrait prepared");
+                } else console.warn("HU20 fictional TEST portrait exceeds response limit");
               }
+              else console.warn("HU20 fictional TEST portrait download unavailable");
             } catch {
+              console.warn("HU20 fictional TEST portrait conversion unavailable");
               // No portrait is preferable to a failed or repeated punch.
             }
           }
