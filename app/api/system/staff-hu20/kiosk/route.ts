@@ -82,6 +82,7 @@ export async function POST(request: NextRequest) {
       initiated_by_system_user_id: auth.context.systemUserId,
       status: "active", expires_at: expiresAt, max_scans: maxScans,
     }).select("id,terminal_id,status,created_at,expires_at,scans_used,max_scans").single();
+    if (created.error?.code === "P0001") return fail("Stop continuous TEST authorization before starting a temporary kiosk.", 409);
     if (created.error?.code === "23505") return fail("A TEST kiosk window is already active. Stop it first.", 409);
     if (created.error) throw created.error;
     const audit = await db.from("bgm_audit_log").insert({
