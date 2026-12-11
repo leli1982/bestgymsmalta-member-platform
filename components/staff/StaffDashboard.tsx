@@ -81,10 +81,30 @@ export default function StaffDashboard({ user, onLogout }: Props) {
   const [memberFocusToken, setMemberFocusToken] = useState(0);
   const [membersOpen, setMembersOpen] = useState(false);
   const [punchClockEnabled, setPunchClockEnabled] = useState(false);
+  const [punchLaunching, setPunchLaunching] = useState(false);
+  const [punchLaunchError, setPunchLaunchError] = useState("");
+  const [punchLaunchUri, setPunchLaunchUri] = useState("");
+  async function launchPunchClock() {
+    if (punchLaunching) return;
+    setPunchLaunching(true); setPunchLaunchError(""); setPunchLaunchUri("");
+    try {
+      const response = await fetch("/api/staff-hu20/portal-launch", { method:"POST", cache:"no-store" });
+      const body = await response.json();
+      if (!response.ok || body.ok !== true || typeof body.launchUri !== "string" ||
+          !/^bgm-hu20-test:\/\/launch\/[0-9a-f]{64}$/.test(body.launchUri)) {
+        throw new Error(body.error || "Cannot prepare Punch Clock.");
+      }
+      setPunchLaunchUri(body.launchUri);
+      window.location.href = body.launchUri;
+    } catch (caught) {
+      setPunchLaunchError(caught instanceof Error ? caught.message : "Punch Clock unavailable.");
+    } finally { setPunchLaunching(false); }
+  }
+
 
   useEffect(() => {
     let active = true;
-    setPunchClockEnabled(false);
+    setPunchClockEnabled(false); setPunchLaunchUri(""); setPunchLaunchError("");
     if (!user.gymId) return;
     void fetch("/api/staff-hu20/portal-capability", { cache: "no-store" })
       .then(async (res) => res.ok ? res.json() : null)
@@ -145,12 +165,17 @@ export default function StaffDashboard({ user, onLogout }: Props) {
           <Tile label="Sundries" icon={Boxes} href="/staff/sundries" disabled={!can("orders.sundries.submit")} />
           <Tile label="Bar" icon={Beer} href="/staff/bar" disabled={!can("orders.bar.submit")} />
           {!user.isSuperAdmin && <Tile label="End of Day" icon={ClipboardList} href="/staff/end-of-day" disabled={!can("end_of_day.submit")} />}
-          {punchClockEnabled && <Tile label="Punch Clock" icon={Clock3} href="/staff/punch-clock" />}
+          {punchClockEnabled && <Tile label="Punch Clock" icon={Clock3} onClick={() => void launchPunchClock()} disabled={punchLaunching} />}
           {user.isSuperAdmin && <Tile label="Super Admin" icon={LayoutDashboard} href="/staff/admin" />}
           {user.isSuperAdmin && <Tile label="Operations" icon={ClipboardList} href="/staff/operations" />}
           {user.isSuperAdmin && <Tile label="Membership Settings" icon={Settings2} href="/staff/membership-settings" />}
         </section>
 
+        {punchLaunchError && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-800">{punchLaunchError}</p>}
+        {punchLaunchUri && <div role="status" className="mt-3 rounded-xl bg-white p-3 text-sm">
+          If prompted, allow Windows to open BGM Punch Clock. If nothing opens, <a className="font-bold underline" href={punchLaunchUri}>open the installed kiosk</a> within 90 seconds, or click Punch Clock again. If Windows reports no application, ask the technician to install the local launcher.
+          <button type="button" className="ml-3 font-bold underline" onClick={()=>setPunchLaunchUri("")}>Dismiss</button>
+        </div>}
         <div className="mt-5"><StaffMembershipQueue refreshToken={queueRefreshToken} onCountChange={setQueueCount} compact /></div>
 
         {membersOpen && (
