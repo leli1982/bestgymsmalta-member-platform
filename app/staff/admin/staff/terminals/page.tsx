@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { formatEuropeanDateTime } from "@/lib/europeanDate";
 import { hu20TerminalContactStatus } from "@/lib/hu20TerminalFleet";
 import Hu20TestKioskWindowsPanel from "@/components/staff/Hu20TestKioskWindowsPanel";
+import Hu20ContinuousKioskPanel from "@/components/staff/Hu20ContinuousKioskPanel";
 import Hu20RolloutReadinessPanel from "@/components/staff/Hu20RolloutReadinessPanel";
 
 type Terminal = {
@@ -154,6 +155,7 @@ export default function Hu20TestTerminalsPage() {
         <button onClick={() => setCredential(null)} className="mt-4 rounded bg-slate-900 px-3 py-2 text-white" type="button">I have saved it — hide credential</button>
       </section>}
       {data && <Hu20RolloutReadinessPanel gyms={data.gyms} terminals={data.terminals} checkedAt={terminalCheckedAt} />}
+      {data && <Hu20ContinuousKioskPanel terminals={data.terminals} gyms={data.gyms} />}
       <Hu20TestKioskWindowsPanel
         key={(data?.terminals || []).map((terminal) => terminal.id + ":" + terminal.active).join("|")}
         terminals={data?.terminals || []}
