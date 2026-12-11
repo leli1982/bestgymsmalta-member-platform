@@ -22,6 +22,12 @@ function enabled() {
 export async function POST(request: NextRequest) {
   if (!enabled()) return fail("Unavailable.", 404);
   try {
+    const continuousMode = request.headers.get("x-bgm-hu20-continuous-test") === "1";
+    if (continuousMode && (process.env.BGM_HU20_CONTINUOUS_TEST_ENABLED !== "true" ||
+        process.env.BGM_HU20_KIOSK_TEST_ENABLED !== "true" ||
+        process.env.BGM_HU20_ATTENDANCE_TEST_ENABLED !== "true")) {
+      return fail("Continuous fictional TEST kiosk unavailable.", 404);
+    }
     const terminal = await authenticateHu20Terminal(request);
     if (!terminal) return fail("Unauthorised TEST terminal.", 401);
     if (!(request.headers.get("content-type") || "").startsWith("application/json")) {
@@ -44,7 +50,7 @@ export async function POST(request: NextRequest) {
       return fail("Punch Clock is disabled for this TEST gym.", 409);
     }
     // The DB RPC repeats this check and locks the gym row for atomic shutdown.
-    const recorded = await db.rpc(hu20RealStaffPilotEnabled() ? "bgm_hu20_pilot_record_attendance" : "bgm_hu20_test_record_attendance", {
+    const recorded = await db.rpc(continuousMode ? "bgm_hu20_test_continuous_record_attendance" : hu20RealStaffPilotEnabled() ? "bgm_hu20_pilot_record_attendance" : "bgm_hu20_test_record_attendance", {
       p_test_id: body.testId.trim(),
       p_terminal_id: terminal.id,
     });
@@ -122,8 +128,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       display,
       ok: true, testOnly: true,
-      fictionalTestOnly: !hu20RealStaffPilotEnabled(),
-      realStaffPilot: hu20RealStaffPilotEnabled(),
+      fictionalTestOnly: continuousMode || !hu20RealStaffPilotEnabled(),
+      realStaffPilot: !continuousMode && hu20RealStaffPilotEnabled(),
       outcome: result.outcome,
       employeeId: result.result_employee_id,
       sessionId: result.result_session_id,
