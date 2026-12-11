@@ -22,6 +22,12 @@ function enabled() {
 export async function GET(request: NextRequest) {
   if (!enabled()) return fail("TEST kiosk unavailable.", 404);
   try {
+    const continuousMode = request.headers.get("x-bgm-hu20-continuous-test") === "1";
+    if (continuousMode && (process.env.BGM_HU20_CONTINUOUS_TEST_ENABLED !== "true" ||
+        process.env.BGM_HU20_KIOSK_TEST_ENABLED !== "true" ||
+        process.env.BGM_HU20_ATTENDANCE_TEST_ENABLED !== "true")) {
+      return fail("Continuous fictional TEST kiosk unavailable.", 404);
+    }
     const terminal = await authenticateHu20Terminal(request);
     if (!terminal) return fail("TEST terminal inactive or unauthorised.", 401);
     const db = getSupabaseAdmin();
@@ -36,6 +42,20 @@ export async function GET(request: NextRequest) {
     if (gym.error) throw gym.error;
     if (windows.error) throw windows.error;
     if (!gym.data || gym.data.status !== "active" || gym.data.hu20_punch_clock_enabled !== true) return fail("Punch Clock is disabled for this TEST gym.", 409);
+    if (continuousMode) {
+      const temporary = windows.data?.[0];
+      if (temporary && temporary.scans_used < temporary.max_scans) return fail("Stop temporary TEST approval first.", 409);
+      const authorization = await db.from("bgm_hu20_test_continuous_authorizations")
+        .select("id,enabled_at").eq("terminal_id", terminal.id).is("revoked_at", null).maybeSingle();
+      if (authorization.error) throw authorization.error;
+      if (!authorization.data) return fail("No active continuous TEST authorization.", 409);
+      return NextResponse.json({
+        ok: true, fictionalTestOnly: true, realStaffPilot: false,
+        terminal: { id: terminal.id, name: terminal.name, gymId: terminal.gymId, gymName: gym.data.name },
+        mode: "continuous-test", authorization: { id: authorization.data.id, enabledAt: authorization.data.enabled_at },
+        recognitionAuthorisationConsumed: false, attendanceRecorded: false, restartRequiresManualApproval: false,
+      }, { headers });
+    }
     const window = windows.data?.[0];
     if (!window || window.scans_used >= window.max_scans) {
       return fail("No active TEST kiosk window or attempts remaining.", 409);
