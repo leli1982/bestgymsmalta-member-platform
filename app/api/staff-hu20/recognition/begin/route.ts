@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateHu20Terminal, isHu20TestRequestEnabled } from "@/lib/hu20TerminalServer";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
+import { validHu20TerminalId } from "@/lib/hu20TerminalSecurity";
 import { openHu20Template } from "@/lib/hu20BiometricVault";
 import { hu20RealStaffPilotEnabled } from "@/lib/hu20RealStaffPilot";
 
@@ -23,6 +24,12 @@ function enabled() {
 export async function POST(request: NextRequest) {
   if (!enabled()) return fail("Unavailable.", 404);
   try {
+    const continuousMode = request.headers.get("x-bgm-hu20-continuous-test") === "1";
+    if (continuousMode && (process.env.BGM_HU20_CONTINUOUS_TEST_ENABLED !== "true" ||
+        process.env.BGM_HU20_KIOSK_TEST_ENABLED !== "true" ||
+        process.env.BGM_HU20_ATTENDANCE_TEST_ENABLED !== "true")) {
+      return fail("Continuous fictional TEST kiosk unavailable.", 404);
+    }
     const terminal = await authenticateHu20Terminal(request);
     if (!terminal) return fail("Unauthorised terminal.", 401);
     const db = getSupabaseAdmin();
@@ -35,7 +42,9 @@ export async function POST(request: NextRequest) {
       .select("id").maybeSingle();
     if (contact.error) throw contact.error;
     if (!contact.data) return fail("TEST terminal deactivated.", 401);
-    const kioskMode = request.headers.get("x-bgm-hu20-kiosk-test") === "1";
+    const kioskMode = continuousMode || request.headers.get("x-bgm-hu20-kiosk-test") === "1";
+    const authorizationId = (request.headers.get("x-bgm-hu20-continuous-authorization-id") || "").trim();
+    if (continuousMode && !validHu20TerminalId(authorizationId)) return fail("Continuous TEST authorization required.", 400);
     if (kioskMode) {
       const gym = await db.from("bgm_gyms")
         .select("status,hu20_punch_clock_enabled").eq("id", terminal.gymId).maybeSingle();
@@ -44,7 +53,7 @@ export async function POST(request: NextRequest) {
         return fail("Punch Clock is disabled for this TEST gym.", 409);
       }
     }
-    const pilotRoster = kioskMode && hu20RealStaffPilotEnabled();
+    const pilotRoster = !continuousMode && kioskMode && hu20RealStaffPilotEnabled();
     const employees = await db.from("bgm_staff_employees")
       .select("id,first_name,surname,id_number").eq("active",true)
       .like("id_number","HU20-TEST-%").limit(9);
@@ -87,13 +96,13 @@ export async function POST(request: NextRequest) {
         process.env.BGM_HU20_ATTENDANCE_TEST_ENABLED !== "true")) {
       return fail("HU20 unattended TEST kiosk unavailable.", 404);
     }
-    const claimed = await db.rpc(
-      kioskMode ? "bgm_hu20_test_claim_kiosk_recognition" : "bgm_hu20_test_claim_recognition",
-      { p_terminal_id: terminal.id },
-    );
+    const claimed = continuousMode
+      ? await db.rpc("bgm_hu20_test_claim_continuous_recognition", { p_terminal_id: terminal.id, p_authorization_id: authorizationId })
+      : await db.rpc(kioskMode ? "bgm_hu20_test_claim_kiosk_recognition" : "bgm_hu20_test_claim_recognition",
+          { p_terminal_id: terminal.id });
     if (claimed.error?.code === "P0002" && kioskMode) return fail("TEST kiosk cooldown. Retry later.", 429);
     if (claimed.error?.code === "P0001") return fail(
-      kioskMode ? "No active fictional TEST kiosk window." : "No active Super Admin recognition authorisation.", 409);
+      continuousMode ? "Continuous TEST authorization unavailable." : kioskMode ? "No active fictional TEST kiosk window." : "No active Super Admin recognition authorisation.", 409);
     if (claimed.error) throw claimed.error;
     const session = Array.isArray(claimed.data) ? claimed.data[0] : claimed.data;
     if (!session?.test_id || !session?.valid_until) {
@@ -128,6 +137,7 @@ export async function POST(request: NextRequest) {
       attendanceEnabled: false,
       vendorSecurityLevel: "NORMAL_TEST_ONLY",
       kioskTestOnly: kioskMode,
+      continuousTestOnly: continuousMode,
       realStaffPilot: pilotRoster,
     }, { headers });
   } catch (error) {
