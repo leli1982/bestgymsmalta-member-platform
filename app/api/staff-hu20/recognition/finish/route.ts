@@ -15,6 +15,12 @@ export async function POST(request: NextRequest) {
     return fail("Unavailable.", 404);
   }
   try {
+    const continuousMode = request.headers.get("x-bgm-hu20-continuous-test") === "1";
+    if (continuousMode && (process.env.BGM_HU20_CONTINUOUS_TEST_ENABLED !== "true" ||
+        process.env.BGM_HU20_KIOSK_TEST_ENABLED !== "true" ||
+        process.env.BGM_HU20_ATTENDANCE_TEST_ENABLED !== "true")) {
+      return fail("Continuous fictional TEST kiosk unavailable.", 404);
+    }
     const terminal = await authenticateHu20Terminal(request);
     if (!terminal) return fail("Unauthorised terminal.", 401);
     if (!(request.headers.get("content-type") || "").startsWith("application/json")) {
@@ -35,7 +41,7 @@ export async function POST(request: NextRequest) {
     // RPC confirms credential is still enrolled/active at completion time:
     // revoked templates cannot be accepted even if a scan began earlier.
     const db = getSupabaseAdmin();
-    const recorded = await db.rpc(hu20RealStaffPilotEnabled() ? "bgm_hu20_pilot_finish_recognition" : "bgm_hu20_test_finish_recognition", {
+    const recorded = await db.rpc(continuousMode ? "bgm_hu20_test_continuous_finish_recognition" : hu20RealStaffPilotEnabled() ? "bgm_hu20_pilot_finish_recognition" : "bgm_hu20_test_finish_recognition", {
       p_test_id: testId,
       p_terminal_id: terminal.id,
       p_result: outcome,
