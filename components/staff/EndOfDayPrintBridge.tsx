@@ -62,7 +62,12 @@ export default function EndOfDayPrintBridge() {
         .bgm-eod-print-totals { margin-top: 4mm; margin-left: auto; max-width: 95mm; }
         .bgm-eod-print-totals th { text-align: left; }
         .bgm-eod-print-grand th, .bgm-eod-print-grand td { border-top: 2px solid #000; border-bottom: 2px solid #000; font-weight: 900; font-size: 11pt; }
+        .bgm-eod-print-closing { margin-top: 2mm; margin-bottom: 1mm; break-inside: avoid; }
+        .bgm-eod-print-only .bgm-eod-print-closing th, .bgm-eod-print-only .bgm-eod-print-closing td { padding: 0.6mm 1.2mm; }
+        .bgm-eod-print-closing .bgm-eod-print-net th, .bgm-eod-print-closing .bgm-eod-print-net td { border-top: 1.5px solid #000; font-weight: 900; }
+        .bgm-eod-print-closing .bgm-eod-print-variance th, .bgm-eod-print-closing .bgm-eod-print-variance td { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; font-size: 10pt; font-weight: 900; }
         .bgm-eod-print-footer { margin-top: 4mm; padding-top: 2mm; border-top: 1px solid #bbb; font-size: 7pt; color: #555; }
+        .bgm-eod-print-closing + .bgm-eod-print-footer { margin-top: 1mm; padding-top: 1mm; }
         .bgm-eod-print-only section { break-inside: avoid; }
 
         html,

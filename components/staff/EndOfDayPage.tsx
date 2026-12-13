@@ -68,7 +68,7 @@ function PrintableClosingSummary({ sums, expectedBarCents, expensesCents }: { su
   const t = simplifiedClosingTotals(sums, expectedBarCents, expensesCents);
   const format = (value: number | null) => value === null ? "Not recorded" : formatBarEuro(value);
   const status = t.difference > 0 ? "OVER" : t.difference < 0 ? "SHORT" : sums.needsReview ? "PAYMENT SPLIT NEEDS REVIEW" : "SHIFT BALANCED";
-  return <table className="bgm-eod-print-money" aria-label="Staff Closing Reconciliation">
+  return <table className="bgm-eod-print-money bgm-eod-print-closing" aria-label="Staff Closing Reconciliation">
     <thead><tr><th colSpan={3}>Staff Closing Reconciliation — gross and net takings</th></tr><tr><th>Description</th><th>Counted</th><th>Expected</th></tr></thead>
     <tbody>
       <tr><th>Total cash</th><td>{format(t.cashCounted)}</td><td>{format(t.cashExpected)}</td></tr>
@@ -76,8 +76,8 @@ function PrintableClosingSummary({ sums, expectedBarCents, expensesCents }: { su
       <tr><th colSpan={2}>Grand total counted (incl. vouchers)</th><td><strong>{format(t.grandCounted)}</strong></td></tr>
       <tr><th colSpan={2}>Grand total expected (incl. vouchers)</th><td><strong>{format(t.grandExpected)}</strong></td></tr>
       <tr><th colSpan={2}>Total expenses (deducted)</th><td><strong>{format(-t.expenses)}</strong></td></tr>
-      <tr><th>Net total after expenses (incl. vouchers)</th><td><strong>{format(t.netCounted)}</strong></td><td><strong>{format(t.netExpected)}</strong></td></tr>
-      <tr><th colSpan={2}>Difference</th><td><strong>{t.difference > 0 ? "+" : ""}{format(t.difference)} · {status}</strong></td></tr>
+      <tr className="bgm-eod-print-net"><th>END OF DAY TOTAL (net after expenses, incl. vouchers)</th><td><strong>{format(t.netCounted)}</strong></td><td><strong>{format(t.netExpected)}</strong></td></tr>
+      <tr className="bgm-eod-print-variance"><th colSpan={2}>Difference</th><td><strong>{t.difference > 0 ? "+" : ""}{format(t.difference)} · {status}</strong></td></tr>
     </tbody>
   </table>;
 }
@@ -125,11 +125,11 @@ function PrintableEndOfDay({ report }: { report: Report }) {
           </section>
         </div>
       </div>
-      <table className="bgm-eod-print-totals"><tbody>
+      {!closing && <table className="bgm-eod-print-totals"><tbody>
         <tr><th>Gross income</th><td>{formatBarEuro(report.grossCents)}</td></tr>
         <tr><th>Expenses</th><td>- {formatBarEuro(report.expensesTotalCents)}</td></tr>
         <tr className="bgm-eod-print-grand"><th>END OF DAY TOTAL</th><td>{formatBarEuro(report.dailyTotalCents)}</td></tr>
-      </tbody></table>
+      </tbody></table>}
       {closing && <PrintableClosingSummary sums={closing} expectedBarCents={report.barSalesCents} expensesCents={report.expensesTotalCents} />}
       <p className="bgm-eod-print-footer">Report reference: {report.id} · Submitted {new Date(report.submittedAt).toLocaleString("en-GB", { timeZone: "Europe/Malta" })}</p>
     </article>

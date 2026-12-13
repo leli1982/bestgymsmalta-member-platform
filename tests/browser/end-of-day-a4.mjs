@@ -87,7 +87,10 @@ async function verifySubmittedReport(context, count, combined = false) {
     assert.match(rows[2], /Grand total counted/);
     assert.match(rows[3], /Grand total expected/);
     assert.match(rows[4], /Total expenses/);
-    assert.match(rows[5], /Net total after expenses/);
+    assert.match(rows[5], /END OF DAY TOTAL \(net after expenses/);
+    assert.equal(await page.locator(".bgm-eod-print-only .bgm-eod-print-totals").count(), 0, "combined print avoids repeating the same gross, expenses and net totals");
+    const expectedNet = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" }).format(fixture(count, combined).dailyTotalCents / 100);
+    assert.ok(rows[5].includes(expectedNet), "expected net matches the stored report total");
     assert.match(rows[6], /Difference.*SHIFT BALANCED/);
     if (count > 0) assert.match(rows[0], /Not recorded/);
     assert.doesNotMatch(await footer.textContent(), /Calculated Bar cash|Calculated Bar card/);
