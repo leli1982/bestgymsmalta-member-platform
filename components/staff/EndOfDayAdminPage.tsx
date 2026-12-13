@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, ChevronDown, ChevronUp, RefreshCcw } from "lucide-react";
 import EuropeanDateInput from "@/components/ui/EuropeanDateInput";
 import { formatBarEuro } from "@/lib/barSalesCore";
-import EndOfDayReconciliation, { StaffClosingSummary } from "./EndOfDayReconciliation";
-import { staffClosingPayments, type BarReconciliation } from "@/lib/endOfDayReconciliationCore";
+import EndOfDayReconciliation from "./EndOfDayReconciliation";
+import { staffClosingPayments, simplifiedClosingTotals, type BarReconciliation } from "@/lib/endOfDayReconciliationCore";
 import type { EndOfDayVoucherUsage } from "@/lib/endOfDayCore";
 import { todayMaltaDate } from "@/lib/maltaDate";
 
@@ -97,6 +97,28 @@ function VoucherUsagePanel({ usage }: { usage: EndOfDayVoucherUsage[] | null | u
       )}
     </div>
   );
+}
+
+
+function StaffClosingSummary({ sums, expectedBarCents }: { sums: ReturnType<typeof staffClosingPayments>; expectedBarCents: number }) {
+  if (!sums) return null;
+  const t = simplifiedClosingTotals(sums, expectedBarCents);
+  const format = (value: number | null) => value === null ? "Not recorded" : formatBarEuro(value);
+  const status = sums.difference > 0 ? "OVER" : sums.difference < 0 ? "SHORT" : sums.needsReview ? "PAYMENT SPLIT NEEDS REVIEW" : "SHIFT BALANCED";
+  return <section aria-label="Staff Closing Reconciliation" className="rounded-3xl border-2 border-zinc-300 bg-white p-5 shadow-sm">
+    <h2 className="text-xl font-black text-zinc-950">Closing summary</h2>
+    <p className="mt-1 text-xs text-zinc-500">Gross takings before expenses. Expected cash/card split is not independently recorded for Bar sales.</p>
+    <table className="mt-3 w-full text-sm tabular-nums">
+      <thead><tr><th className="text-left">Description</th><th className="text-right">Counted</th><th className="text-right">Expected</th></tr></thead>
+      <tbody>
+        <tr className="border-t border-zinc-200"><th className="py-2 text-left">Total cash</th><td className="text-right">{format(t.cashCounted)}</td><td className="text-right">{format(t.cashExpected)}</td></tr>
+        <tr className="border-t border-zinc-200"><th className="py-2 text-left">Total cards (excl. vouchers)</th><td className="text-right">{format(t.cardCounted)}</td><td className="text-right">{format(t.cardExpected)}</td></tr>
+        <tr className="border-t border-zinc-200"><th colSpan={2} className="py-2 text-left">Grand total counted (incl. vouchers)</th><td className="text-right font-black">{format(t.grandCounted)}</td></tr>
+        <tr className="border-t border-zinc-200"><th colSpan={2} className="py-2 text-left">Grand total expected (incl. vouchers)</th><td className="text-right font-black">{format(t.grandExpected)}</td></tr>
+        <tr className={"border-t-2 border-zinc-300 " + (sums.needsReview ? "text-red-700" : "text-emerald-700")}><th colSpan={2} className="py-2 text-left">Difference</th><td className="text-right font-black">{t.difference > 0 ? "+" : ""}{format(t.difference)} · {status}</td></tr>
+      </tbody>
+    </table>
+  </section>;
 }
 
 export default function EndOfDayAdminPage() {

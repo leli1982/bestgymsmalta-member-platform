@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Minus, Plus } from "lucide-react";
 import { formatBarEuro, parseEuroCents } from "@/lib/barSalesCore";
-import EndOfDayReconciliation, { StaffClosingSummary } from "./EndOfDayReconciliation";
+import EndOfDayReconciliation from "./EndOfDayReconciliation";
 import { combinedPayments, staffClosingPayments, type BarReconciliation } from "@/lib/endOfDayReconciliationCore";
 
 type MoneySplit = { cashCents: number; cardCents: number; otherCents: number };
@@ -64,7 +64,6 @@ function Split({ title, values }: { title: string; values: MoneySplit }) {
 }
 
 
-// Staff Closing Reconciliation is shared between screen, print and Super Admin.
 function PrintableEndOfDay({ report }: { report: Report }) {
   const splits = [
     { title: "New memberships", value: report.memberships },
@@ -113,9 +112,51 @@ function PrintableEndOfDay({ report }: { report: Report }) {
         <tr><th>Expenses</th><td>- {formatBarEuro(report.expensesTotalCents)}</td></tr>
         <tr className="bgm-eod-print-grand"><th>END OF DAY TOTAL</th><td>{formatBarEuro(report.dailyTotalCents)}</td></tr>
       </tbody></table>
-      {closing && <StaffClosingSummary sums={closing} expectedBarCents={report.barSalesCents} print />}
+      {closing && <table className="bgm-eod-print-money" aria-label="Staff Closing Reconciliation">
+        <thead><tr><th colSpan={4}>Staff Closing Reconciliation</th></tr><tr><th colSpan={2}>Cash closing</th><th colSpan={2}>Card closing</th></tr></thead>
+        <tbody>
+          <tr><th>Membership cash</th><td>{formatBarEuro(closing.membershipCash)}</td><th>Membership card incl. vouchers</th><td>{formatBarEuro(closing.membershipCardGross)}</td></tr>
+          <tr><th>Calculated Bar cash</th><td>{formatBarEuro(closing.barCash)}</td><th>Less: voucher reimbursements</th><td>−{formatBarEuro(report.voucherReimbursementCents)}</td></tr>
+          <tr><th></th><td></td><th>Calculated Bar card</th><td>{formatBarEuro(closing.barCard)}</td></tr>
+          <tr><th>Cash counted</th><td><strong>{formatBarEuro(closing.cash)}</strong></td><th>Card slips found</th><td><strong>{formatBarEuro(closing.terminalCard)}</strong></td></tr>
+          <tr><th colSpan={2}>Combined closing difference</th><td colSpan={2}><strong>{formatBarEuro(closing.difference)}{closing.needsReview && closing.difference === 0 ? " · Split needs review" : ""}</strong></td></tr>
+        </tbody>
+      </table>}
       <p className="bgm-eod-print-footer">Report reference: {report.id} · Submitted {new Date(report.submittedAt).toLocaleString("en-GB", { timeZone: "Europe/Malta" })}</p>
     </article>
+  );
+}
+
+function StaffClosingSummary({ sums, voucherCents, expectedBarCents }: { sums: ReturnType<typeof staffClosingPayments>; voucherCents: number; expectedBarCents: number }) {
+  const row = (label: string, value: number) => <div className="flex justify-between gap-2 text-sm"><span>{label}</span><strong className="tabular-nums">{formatBarEuro(value)}</strong></div>;
+  return (
+    <section aria-label="Staff Closing Reconciliation" className="rounded-3xl border-2 border-zinc-300 bg-white p-5 shadow-sm">
+      <h2 className="text-xl font-black text-zinc-950">Staff Closing Reconciliation</h2>
+      {sums ? <>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="space-y-2 rounded-xl border border-zinc-200 p-3">
+            <h3 className="font-black">Card Closing Reconciliation</h3>
+            {row("Membership card sales", sums.membershipCardGross)}
+            {row("Less: voucher reimbursements", -voucherCents)}
+            {row("Actual membership card sales", sums.membershipCard)}
+            {row("Calculated Bar card", sums.barCard)}
+            <div className="border-t border-zinc-200 pt-2">{row("Total card slips found", sums.terminalCard)}</div>
+          </div>
+          <div className="space-y-2 rounded-xl border border-zinc-200 p-3">
+            <h3 className="font-black">Cash Closing Reconciliation</h3>
+            {row("Total membership cash (new + renewals)", sums.membershipCash)}
+            {row("Calculated Bar cash", sums.barCash)}
+            <div className="border-t border-zinc-200 pt-2">{row("Total cash counted", sums.cash)}</div>
+          </div>
+        </div>
+        <div className="mt-3 space-y-2 border-t border-zinc-200 pt-3">
+          {row("Calculated Bar cash + card", sums.declaredBar)}
+          {row("System recorded Bar sales", expectedBarCents)}
+          <div className={sums.needsReview ? "text-red-700" : "text-emerald-700"}>{row("Closing difference", sums.difference)}<p className="mt-1 text-sm font-black">{sums.needsReview ? (sums.difference === 0 ? "PAYMENT SPLIT NEEDS REVIEW" : "CLOSING DISCREPANCY") : "SHIFT BALANCED"}</p></div>
+        </div>
+        <p className="mt-2 text-xs text-zinc-500">Bar payment split is calculated from counted takings, not independently recorded. Voucher reimbursements remain in official shift income.</p>
+      </> : <p className="mt-2 text-sm text-zinc-500">Enter both combined cash and card closing amounts.</p>}
+    </section>
   );
 }
 
@@ -142,7 +183,7 @@ function SubmittedReport({ report }: { report: Report }) {
       {!!report.studentVoucherReviewCount && <p className="text-sm font-bold text-amber-700">{report.studentVoucherReviewCount} Student Voucher use(s) require eligibility review; expected reimbursement is not confirmed received.</p>}
       <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm"><h2 className="text-xl font-black">Expenses</h2><div className="mt-3 space-y-2">{report.expenses.length ? report.expenses.map((expense, index) => <div key={expense.id || index} className="flex justify-between gap-3 text-sm"><span>{expense.description}</span><strong>{formatBarEuro(expense.amountCents)}</strong></div>) : <p className="text-sm text-zinc-500">No expenses.</p>}</div></section>
       <section className="rounded-3xl bg-zinc-950 p-5 text-white"><div className="flex justify-between"><span>Gross</span><strong>{formatBarEuro(report.grossCents)}</strong></div><div className="mt-2 flex justify-between"><span>Expenses</span><strong>- {formatBarEuro(report.expensesTotalCents)}</strong></div><div className="mt-4 flex justify-between border-t border-zinc-700 pt-4 text-2xl font-black"><span>End of Day Total</span><span className="text-orange-400">{formatBarEuro(report.dailyTotalCents)}</span></div></section>
-      {closing && <StaffClosingSummary sums={closing} expectedBarCents={report.barSalesCents} />}
+      {closing && <StaffClosingSummary sums={closing} voucherCents={report.voucherReimbursementCents} expectedBarCents={report.barSalesCents} />}
       </div>
     </div>
   );
@@ -285,7 +326,7 @@ export default function EndOfDayPage() {
           <div className="mt-4 flex justify-between gap-3 border-t border-zinc-700 pt-4 text-2xl font-black"><span>End of Day Total</span><span className="text-orange-400">{formatBarEuro(finalCents)}</span></div>
         </section>
 
-        <StaffClosingSummary sums={sums} expectedBarCents={expectedBarCents} />
+        <StaffClosingSummary sums={sums} voucherCents={Number(data.voucherReimbursementCents || 0)} expectedBarCents={expectedBarCents} />
 
         <section className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
           <label className="block text-sm font-black">Staff Name <span className="text-red-600">*</span>
