@@ -79,10 +79,16 @@ async function verifySubmittedReport(context, count, combined = false) {
   if (count > 12) assert.match(text, /additional bar items: see digital report/);
   if (combined) {
     assert.match(text, /Staff Closing Reconciliation/);
-    assert.match(text, /Calculated Bar cash/);
-    assert.match(text, /Calculated Bar card/);
-    assert.match(text, /Card slips found/);
-    assert.match(text, /Combined closing difference/);
+    const footer = page.locator(".bgm-eod-print-only [aria-label='Staff Closing Reconciliation']");
+    const rows = await footer.locator("tbody tr").allTextContents();
+    assert.equal(rows.length, 5, "printed footer contains only the five closing rows");
+    assert.match(rows[0], /Total cash/);
+    assert.match(rows[1], /Total cards \(excl\. vouchers\)/);
+    assert.match(rows[2], /Grand total counted/);
+    assert.match(rows[3], /Grand total expected/);
+    assert.match(rows[4], /Difference.*SHIFT BALANCED/);
+    if (count > 0) assert.match(rows[0], /Not recorded/);
+    assert.doesNotMatch(await footer.textContent(), /Calculated Bar cash|Calculated Bar card/);
   } else assert.doesNotMatch(text, /Staff Closing Reconciliation/);
   await page.getByRole("button", { name: /PRINT \/ REPRINT A4 END OF DAY/ }).click();
   assert.equal(await page.evaluate(() => window.__printTestCalls), 1, "manual reprint available");

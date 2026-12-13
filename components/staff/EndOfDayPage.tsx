@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Minus, Plus } from "lucide-react";
 import { formatBarEuro, parseEuroCents } from "@/lib/barSalesCore";
 import EndOfDayReconciliation from "./EndOfDayReconciliation";
-import { combinedPayments, staffClosingPayments, type BarReconciliation } from "@/lib/endOfDayReconciliationCore";
+import { combinedPayments, staffClosingPayments, simplifiedClosingTotals, type BarReconciliation } from "@/lib/endOfDayReconciliationCore";
 
 type MoneySplit = { cashCents: number; cardCents: number; otherCents: number };
 type Voucher = { voucherCode: string; quantity: number; reimbursementTotalCents: number };
@@ -64,6 +64,22 @@ function Split({ title, values }: { title: string; values: MoneySplit }) {
 }
 
 
+function PrintableClosingSummary({ sums, expectedBarCents }: { sums: NonNullable<ReturnType<typeof staffClosingPayments>>; expectedBarCents: number }) {
+  const t = simplifiedClosingTotals(sums, expectedBarCents);
+  const format = (value: number | null) => value === null ? "Not recorded" : formatBarEuro(value);
+  const status = t.difference > 0 ? "OVER" : t.difference < 0 ? "SHORT" : sums.needsReview ? "PAYMENT SPLIT NEEDS REVIEW" : "SHIFT BALANCED";
+  return <table className="bgm-eod-print-money" aria-label="Staff Closing Reconciliation">
+    <thead><tr><th colSpan={3}>Staff Closing Reconciliation — gross takings before expenses</th></tr><tr><th>Description</th><th>Counted</th><th>Expected</th></tr></thead>
+    <tbody>
+      <tr><th>Total cash</th><td>{format(t.cashCounted)}</td><td>{format(t.cashExpected)}</td></tr>
+      <tr><th>Total cards (excl. vouchers)</th><td>{format(t.cardCounted)}</td><td>{format(t.cardExpected)}</td></tr>
+      <tr><th colSpan={2}>Grand total counted (incl. vouchers)</th><td><strong>{format(t.grandCounted)}</strong></td></tr>
+      <tr><th colSpan={2}>Grand total expected (incl. vouchers)</th><td><strong>{format(t.grandExpected)}</strong></td></tr>
+      <tr><th colSpan={2}>Difference</th><td><strong>{t.difference > 0 ? "+" : ""}{format(t.difference)} · {status}</strong></td></tr>
+    </tbody>
+  </table>;
+}
+
 function PrintableEndOfDay({ report }: { report: Report }) {
   const splits = [
     { title: "New memberships", value: report.memberships },
@@ -112,16 +128,7 @@ function PrintableEndOfDay({ report }: { report: Report }) {
         <tr><th>Expenses</th><td>- {formatBarEuro(report.expensesTotalCents)}</td></tr>
         <tr className="bgm-eod-print-grand"><th>END OF DAY TOTAL</th><td>{formatBarEuro(report.dailyTotalCents)}</td></tr>
       </tbody></table>
-      {closing && <table className="bgm-eod-print-money" aria-label="Staff Closing Reconciliation">
-        <thead><tr><th colSpan={4}>Staff Closing Reconciliation</th></tr><tr><th colSpan={2}>Cash closing</th><th colSpan={2}>Card closing</th></tr></thead>
-        <tbody>
-          <tr><th>Membership cash</th><td>{formatBarEuro(closing.membershipCash)}</td><th>Membership card incl. vouchers</th><td>{formatBarEuro(closing.membershipCardGross)}</td></tr>
-          <tr><th>Calculated Bar cash</th><td>{formatBarEuro(closing.barCash)}</td><th>Less: voucher reimbursements</th><td>−{formatBarEuro(report.voucherReimbursementCents)}</td></tr>
-          <tr><th></th><td></td><th>Calculated Bar card</th><td>{formatBarEuro(closing.barCard)}</td></tr>
-          <tr><th>Cash counted</th><td><strong>{formatBarEuro(closing.cash)}</strong></td><th>Card slips found</th><td><strong>{formatBarEuro(closing.terminalCard)}</strong></td></tr>
-          <tr><th colSpan={2}>Combined closing difference</th><td colSpan={2}><strong>{formatBarEuro(closing.difference)}{closing.needsReview && closing.difference === 0 ? " · Split needs review" : ""}</strong></td></tr>
-        </tbody>
-      </table>}
+      {closing && <PrintableClosingSummary sums={closing} expectedBarCents={report.barSalesCents} />}
       <p className="bgm-eod-print-footer">Report reference: {report.id} · Submitted {new Date(report.submittedAt).toLocaleString("en-GB", { timeZone: "Europe/Malta" })}</p>
     </article>
   );
