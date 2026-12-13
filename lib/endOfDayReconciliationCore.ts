@@ -42,3 +42,20 @@ export function staffClosingPayments(memberships: Split, renewals: Split, counte
     membershipCash, membershipCard, membershipCardGross, barCash, barCard,
     needsReview: difference !== 0 || barCash < 0 || barCard < 0 };
 }
+
+/** Gross closing comparison; the bar payment-method split is not independently recorded. */
+export function simplifiedClosingTotals(sums: NonNullable<ReturnType<typeof staffClosingPayments>>, expectedBarCents: number, expensesCents = 0) {
+  const grandExpected = sums.membershipCash + sums.membershipCardGross + sums.other + expectedBarCents;
+  return {
+    cashCounted: sums.cash,
+    cashExpected: expectedBarCents === 0 ? sums.membershipCash : null,
+    cardCounted: sums.terminalCard,
+    cardExpected: expectedBarCents === 0 ? sums.membershipCard : null,
+    grandCounted: sums.total,
+    grandExpected,
+    expenses: expensesCents,
+    netCounted: sums.total - expensesCents,
+    netExpected: grandExpected - expensesCents,
+    difference: sums.difference,
+  };
+}
