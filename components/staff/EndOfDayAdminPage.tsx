@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, ChevronDown, ChevronUp, RefreshCcw } from "lucide-react";
 import EuropeanDateInput from "@/components/ui/EuropeanDateInput";
 import { formatBarEuro } from "@/lib/barSalesCore";
-import EndOfDayReconciliation from "./EndOfDayReconciliation";
-import type { BarReconciliation } from "@/lib/endOfDayReconciliationCore";
+import EndOfDayReconciliation, { StaffClosingSummary } from "./EndOfDayReconciliation";
+import { staffClosingPayments, type BarReconciliation } from "@/lib/endOfDayReconciliationCore";
 import type { EndOfDayVoucherUsage } from "@/lib/endOfDayCore";
 import { todayMaltaDate } from "@/lib/maltaDate";
 
@@ -236,6 +236,7 @@ export default function EndOfDayAdminPage() {
                           <EndOfDayReconciliation {...detail} />
                           <div className="rounded-2xl bg-white p-4"><h3 className="font-black">Expenses</h3><div className="mt-3 space-y-2">{detail.expenses.length ? detail.expenses.map((expense) => <div key={expense.id} className="flex justify-between gap-3 text-sm"><span>{expense.description}</span><strong>{formatBarEuro(expense.amountCents)}</strong></div>) : <p className="text-sm text-zinc-500">No expenses.</p>}</div><p className="mt-3 border-t border-zinc-100 pt-3 text-right font-black">{formatBarEuro(detail.expensesTotalCents)}</p></div>
                           <div className="rounded-2xl bg-zinc-950 p-4 text-white"><div className="flex justify-between"><span>Gross total</span><strong>{formatBarEuro(detail.grossCents)}</strong></div><div className="mt-2 flex justify-between"><span>Expenses</span><strong>- {formatBarEuro(detail.expensesTotalCents)}</strong></div><div className="mt-4 flex justify-between border-t border-zinc-700 pt-4 text-xl font-black"><span>Shift Total</span><span className="text-orange-400">{formatBarEuro(detail.dailyTotalCents)}</span></div></div>
+                          {detail.countedCashCents != null && detail.countedCardCents != null && <div className="lg:col-span-2"><StaffClosingSummary sums={staffClosingPayments(detail.memberships, detail.renewals, detail.countedCashCents, detail.countedCardCents, detail.barSalesCents, detail.voucherReimbursementCents)} expectedBarCents={detail.barSalesCents} /></div>}
                         </div>
                       )}
                     </div>

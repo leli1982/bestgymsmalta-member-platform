@@ -79,10 +79,11 @@ async function verifySubmittedReport(context, count, combined = false) {
   if (count > 12) assert.match(text, /additional bar items: see digital report/);
   if (combined) {
     assert.match(text, /Staff Closing Reconciliation/);
-    assert.match(text, /Calculated Bar cash/);
-    assert.match(text, /Calculated Bar card/);
-    assert.match(text, /Card slips found/);
-    assert.match(text, /Combined closing difference/);
+    assert.match(text, /Total cash/);
+    assert.match(text, /Total cards/);
+    assert.match(text, /Grand total counted/);
+    assert.match(text, /Grand total expected/);
+    assert.match(text, /Difference/);
   } else assert.doesNotMatch(text, /Staff Closing Reconciliation/);
   await page.getByRole("button", { name: /PRINT \/ REPRINT A4 END OF DAY/ }).click();
   assert.equal(await page.evaluate(() => window.__printTestCalls), 1, "manual reprint available");
@@ -107,8 +108,8 @@ async function verifyCombinedEntry(context) {
   await page.getByLabel("Total card slips found", {exact:true}).fill("281.70");
   const summary=page.locator(".bgm-eod-screen-report [aria-label='Staff Closing Reconciliation']").or(page.locator("section[aria-label='Staff Closing Reconciliation']"));
   await summary.getByText("SHIFT BALANCED").waitFor();
-  assert.match(await summary.textContent(), /29\.20/);
-  assert.match(await summary.textContent(), /123\.70/);
+  assert.match(await summary.textContent(), /Not recorded/);
+  assert.match(await summary.textContent(), /Grand total expected/);
   assert.match(await summary.textContent(), /281\.70/);
   assert.equal(await page.getByLabel("Bar discrepancy reason").count(),0);
   await page.getByLabel("Total cash counted", {exact:true}).fill("1009.20");
