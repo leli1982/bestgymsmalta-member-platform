@@ -74,12 +74,22 @@ test("Build Fitness example: combined count is not added to membership twice",()
 test("simplified Marsa close excludes vouchers from terminal counts but includes them once in gross totals",()=>{
  const m={cashCents:0,cardCents:60000,otherCents:0}, n={cashCents:0,cardCents:0,otherCents:0};
  const s=staffClosingPayments(m,n,13250,32730,33280,60000);
- assert.deepEqual(simplifiedClosingTotals(s,33280),{cashCounted:13250,cashExpected:null,cardCounted:32730,cardExpected:null,grandCounted:105980,grandExpected:93280,difference:12700});
+ assert.deepEqual(simplifiedClosingTotals(s,33280),{cashCounted:13250,cashExpected:null,cardCounted:32730,cardExpected:null,grandCounted:105980,grandExpected:93280,expenses:0,netCounted:105980,netExpected:93280,difference:12700});
  const zero=staffClosingPayments(m,n,0,0,0,60000);
- assert.deepEqual(simplifiedClosingTotals(zero,0),{cashCounted:0,cashExpected:0,cardCounted:0,cardExpected:0,grandCounted:60000,grandExpected:60000,difference:0});
+ assert.deepEqual(simplifiedClosingTotals(zero,0),{cashCounted:0,cashExpected:0,cardCounted:0,cardExpected:0,grandCounted:60000,grandExpected:60000,expenses:0,netCounted:60000,netExpected:60000,difference:0});
 });
 test("simplified close includes other payments once and reports shortages",()=>{
  const m={cashCents:1000,cardCents:30500,otherCents:700}, n={cashCents:0,cardCents:0,otherCents:0};
  const s=staffClosingPayments(m,n,900,500,0,30000);
- assert.deepEqual(simplifiedClosingTotals(s,0),{cashCounted:900,cashExpected:1000,cardCounted:500,cardExpected:500,grandCounted:32100,grandExpected:32200,difference:-100});
+ assert.deepEqual(simplifiedClosingTotals(s,0),{cashCounted:900,cashExpected:1000,cardCounted:500,cardExpected:500,grandCounted:32100,grandExpected:32200,expenses:0,netCounted:32100,netExpected:32200,difference:-100});
+});
+
+test("closing summary deducts expenses once from each gross total without changing variance",()=>{
+ const m={cashCents:0,cardCents:60000,otherCents:0}, n={cashCents:0,cardCents:0,otherCents:0};
+ const s=staffClosingPayments(m,n,13250,32730,33280,60000);
+ const t=simplifiedClosingTotals(s,33280,2500);
+ assert.equal(t.expenses,2500);
+ assert.equal(t.netCounted,103480);
+ assert.equal(t.netExpected,90780);
+ assert.equal(t.netCounted-t.netExpected,t.difference);
 });

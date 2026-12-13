@@ -100,14 +100,14 @@ function VoucherUsagePanel({ usage }: { usage: EndOfDayVoucherUsage[] | null | u
 }
 
 
-function StaffClosingSummary({ sums, expectedBarCents }: { sums: ReturnType<typeof staffClosingPayments>; expectedBarCents: number }) {
+function StaffClosingSummary({ sums, expectedBarCents, expensesCents }: { sums: ReturnType<typeof staffClosingPayments>; expectedBarCents: number; expensesCents: number }) {
   if (!sums) return null;
-  const t = simplifiedClosingTotals(sums, expectedBarCents);
+  const t = simplifiedClosingTotals(sums, expectedBarCents, expensesCents);
   const format = (value: number | null) => value === null ? "Not recorded" : formatBarEuro(value);
   const status = sums.difference > 0 ? "OVER" : sums.difference < 0 ? "SHORT" : sums.needsReview ? "PAYMENT SPLIT NEEDS REVIEW" : "SHIFT BALANCED";
   return <section aria-label="Staff Closing Reconciliation" className="rounded-3xl border-2 border-zinc-300 bg-white p-5 shadow-sm">
     <h2 className="text-xl font-black text-zinc-950">Closing summary</h2>
-    <p className="mt-1 text-xs text-zinc-500">Gross takings before expenses. Expected cash/card split is not independently recorded for Bar sales.</p>
+    <p className="mt-1 text-xs text-zinc-500">Gross takings and net totals after expenses. Expected cash/card split is not independently recorded for Bar sales.</p>
     <table className="mt-3 w-full text-sm tabular-nums">
       <thead><tr><th className="text-left">Description</th><th className="text-right">Counted</th><th className="text-right">Expected</th></tr></thead>
       <tbody>
@@ -115,6 +115,8 @@ function StaffClosingSummary({ sums, expectedBarCents }: { sums: ReturnType<type
         <tr className="border-t border-zinc-200"><th className="py-2 text-left">Total cards (excl. vouchers)</th><td className="text-right">{format(t.cardCounted)}</td><td className="text-right">{format(t.cardExpected)}</td></tr>
         <tr className="border-t border-zinc-200"><th colSpan={2} className="py-2 text-left">Grand total counted (incl. vouchers)</th><td className="text-right font-black">{format(t.grandCounted)}</td></tr>
         <tr className="border-t border-zinc-200"><th colSpan={2} className="py-2 text-left">Grand total expected (incl. vouchers)</th><td className="text-right font-black">{format(t.grandExpected)}</td></tr>
+        <tr className="border-t border-zinc-200"><th colSpan={2} className="py-2 text-left">Total expenses (deducted)</th><td className="text-right font-black">{format(-t.expenses)}</td></tr>
+        <tr className="border-t border-zinc-200"><th className="py-2 text-left">Net total after expenses (incl. vouchers)</th><td className="text-right font-black">{format(t.netCounted)}</td><td className="text-right font-black">{format(t.netExpected)}</td></tr>
         <tr className={"border-t-2 border-zinc-300 " + (sums.difference < 0 ? "text-red-700" : sums.difference === 0 && sums.needsReview ? "text-amber-700" : "text-emerald-700")}><th colSpan={2} className="py-2 text-left">Difference</th><td className="text-right font-black">{t.difference > 0 ? "+" : ""}{format(t.difference)} · {status}</td></tr>
       </tbody>
     </table>
@@ -258,7 +260,7 @@ export default function EndOfDayAdminPage() {
                           <EndOfDayReconciliation {...detail} adminVarianceColors />
                           <div className="rounded-2xl bg-white p-4"><h3 className="font-black">Expenses</h3><div className="mt-3 space-y-2">{detail.expenses.length ? detail.expenses.map((expense) => <div key={expense.id} className="flex justify-between gap-3 text-sm"><span>{expense.description}</span><strong>{formatBarEuro(expense.amountCents)}</strong></div>) : <p className="text-sm text-zinc-500">No expenses.</p>}</div><p className="mt-3 border-t border-zinc-100 pt-3 text-right font-black">{formatBarEuro(detail.expensesTotalCents)}</p></div>
                           <div className="rounded-2xl bg-zinc-950 p-4 text-white"><div className="flex justify-between"><span>Gross total</span><strong>{formatBarEuro(detail.grossCents)}</strong></div><div className="mt-2 flex justify-between"><span>Expenses</span><strong>- {formatBarEuro(detail.expensesTotalCents)}</strong></div><div className="mt-4 flex justify-between border-t border-zinc-700 pt-4 text-xl font-black"><span>Shift Total</span><span className="text-orange-400">{formatBarEuro(detail.dailyTotalCents)}</span></div></div>
-                          {detail.countedCashCents != null && detail.countedCardCents != null && <div className="lg:col-span-2"><StaffClosingSummary sums={staffClosingPayments(detail.memberships, detail.renewals, detail.countedCashCents, detail.countedCardCents, detail.barSalesCents, detail.voucherReimbursementCents)} expectedBarCents={detail.barSalesCents} /></div>}
+                          {detail.countedCashCents != null && detail.countedCardCents != null && <div className="lg:col-span-2"><StaffClosingSummary sums={staffClosingPayments(detail.memberships, detail.renewals, detail.countedCashCents, detail.countedCardCents, detail.barSalesCents, detail.voucherReimbursementCents)} expectedBarCents={detail.barSalesCents} expensesCents={detail.expensesTotalCents} /></div>}
                         </div>
                       )}
                     </div>
