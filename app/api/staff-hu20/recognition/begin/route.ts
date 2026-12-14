@@ -162,7 +162,7 @@ export async function POST(request: NextRequest) {
       roster,
       fingerprintMatchingOnTerminal: true,
       attendanceEnabled: false,
-      vendorSecurityLevel: "NORMAL_TEST_ONLY",
+      vendorSecurityLevel: continuousMode ? "HIGH_TEST_ONLY" : "NORMAL_TEST_ONLY",
       kioskTestOnly: kioskMode,
       continuousTestOnly: continuousMode,
       realStaffPilot: pilotRoster,
