@@ -128,6 +128,33 @@ export async function POST(request: NextRequest) {
         if (template) template.fill(0);
       }
     }
+    // Each credential in the continuous TEST response receives a fresh UUID
+    // scoped to this recognition. The terminal still uses its existing field.
+    if (continuousMode) {
+      const bound = await db.rpc("bgm_hu20_test_bind_continuous_roster", {
+        p_terminal_id: terminal.id,
+        p_test_id: session.test_id,
+        p_credential_ids: roster.map(entry => entry.credentialId),
+      });
+      if (bound.error) throw bound.error;
+      if (!bound.data || typeof bound.data !== "object" || Array.isArray(bound.data)) {
+        throw new Error("TEST roster binding not confirmed.");
+      }
+      const aliases = new Map<string,string>();
+      for (const [alias, credential] of Object.entries(bound.data)) {
+        if (!validHu20TerminalId(alias) || typeof credential !== "string" ||
+            !validHu20TerminalId(credential) || aliases.has(credential)) {
+          throw new Error("Invalid TEST roster binding.");
+        }
+        aliases.set(credential, alias);
+      }
+      if (aliases.size !== roster.length) throw new Error("Incomplete TEST roster binding.");
+      for (const entry of roster) {
+        const alias = aliases.get(entry.credentialId);
+        if (!alias) throw new Error("Unbound TEST roster entry.");
+        entry.credentialId = alias;
+      }
+    }
     return NextResponse.json({
       ok: true,
       testId: session.test_id,
