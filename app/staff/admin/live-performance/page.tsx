@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 type Finance={todayCents:number;monthCents:number;yearCents:number;previousCents:number|null;comparisonCurrentCents:number|null;firstReportDate:string|null;previousFrom:string|null;previousThrough:string|null;comparisonFrom:string|null;comparisonThrough:string|null};
 type Gym={id:string;name:string;checkins:number;activity:number[];finance:Finance|null};
-type Snapshot={generatedAt:string;businessDate:string;financeIncluded:boolean;gyms:Gym[]};
+type Snapshot={environment:"production"|"test";generatedAt:string;businessDate:string;financeIncluded:boolean;gyms:Gym[]};
 const endpoint="/api/system/live-performance";
 const eur=new Intl.NumberFormat("en-MT",{style:"currency",currency:"EUR",minimumFractionDigits:2,maximumFractionDigits:2});
 const money=(c:number|null|undefined)=>c==null?"—":eur.format(c/100);
@@ -57,7 +57,7 @@ export default function PerformanceMonitor(){
     if(r.status===401||r.status===403){denied=true;previous=null;if(!stopped){setSnapshot(null);setStatus("denied");}return;}
     if(!r.ok)throw Error();
     const next:Snapshot=await r.json();
-    if(!Array.isArray(next.gyms)||next.financeIncluded!==financial)throw Error();
+    if(!Array.isArray(next.gyms)||next.financeIncluded!==financial||!(next.environment==="production"||next.environment==="test"))throw Error();
     if(financial){financeAt=Date.now();previous=next;}
     else {
      const old=new Map(previous?.gyms.map(g=>[g.id,g.finance]));
@@ -92,14 +92,14 @@ export default function PerformanceMonitor(){
  return <main ref={root} style={{position:"fixed",inset:0,zIndex:1000,background:"#0b0c0e",color:"#f7f7f8",display:"flex",flexDirection:"column",gap:"clamp(4px,0.65vw,14px)",padding:"clamp(6px,0.7vw,18px)",fontFamily:"Arial,Helvetica,sans-serif",fontVariantNumeric:"tabular-nums",overflow:"hidden"}}>
   <header style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap",flexShrink:0}}>
    <div><div style={{fontWeight:900,color:"#ffb400",fontSize:"clamp(12px,1.3vw,30px)",letterSpacing:".07em"}}>BGM | LIVE PERFORMANCE</div>
-    <div style={{fontSize:"clamp(9px,.8vw,16px)",color:"#a1a1aa"}}>TEST PREVIEW · Gross income incl. reimbursements · {snapshot?date(snapshot.businessDate):"—"} · {gyms.length} active gyms</div></div>
+    <div style={{fontSize:"clamp(9px,.8vw,16px)",color:"#a1a1aa"}}>{snapshot?.environment==="test"?"TEST PREVIEW · ":""}Gross income incl. reimbursements · {snapshot?date(snapshot.businessDate):"—"} · {gyms.length} active gyms</div></div>
    <div style={{display:"flex",alignItems:"center",gap:12,fontSize:"clamp(10px,.8vw,18px)"}}>
     <span style={{color:status==="live"?"#39d98a":status==="stale"?"#ffb400":"#a1a1aa"}}>● {status==="live"?"LIVE":status==="stale"?"STALE / RECONNECTING":status==="denied"?"ACCESS DENIED":"CONNECTING"} {snapshot?time(snapshot.generatedAt):""}</span>
     <button onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});else void root.current?.requestFullscreen().catch(()=>{});}} style={{border:"1px solid #444",borderRadius:5,padding:"5px 9px",color:"#ffb400",background:"#191a1d"}}>{full?"Exit full screen":"Full screen"}</button>
     <a href="/staff/admin" style={{color:"#a1a1aa"}}>Exit</a>
    </div>
   </header>
-  {status==="denied"?<p style={{margin:"auto"}}>Super Admin login required. <a href="/staff" style={{color:"#ffb400"}}>Return to Staff Portal</a></p>:!snapshot?<p style={{margin:"auto"}}>{status==="stale"?"Connection unavailable. Reconnecting…":"Loading TEST monitor…"}</p>:<>
+  {status==="denied"?<p style={{margin:"auto"}}>Super Admin login required. <a href="/staff" style={{color:"#ffb400"}}>Return to Staff Portal</a></p>:!snapshot?<p style={{margin:"auto"}}>{status==="stale"?"Connection unavailable. Reconnecting…":"Loading monitor…"}</p>:<>
    <section aria-label="Group overview" style={{background:"#FFB400",border:"1px solid #e6a200",borderRadius:8,padding:"clamp(7px,.8vw,20px) clamp(9px,1.1vw,28px)",display:"flex",flexDirection:"column",gap:"clamp(5px,.45vw,12px)",flexShrink:0,boxShadow:"0 3px 12px #0005",marginBottom:"clamp(2px,.3vh,8px)"}}>
     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
      <h2 style={{margin:0,color:"#171717",fontSize:"clamp(10px,.95vw,22px)",fontWeight:900,letterSpacing:".12em",lineHeight:1.15}}>GROUP OVERVIEW</h2>
@@ -135,7 +135,7 @@ export default function PerformanceMonitor(){
      </div>;
     })}
    </div>
-   <footer style={{color:"#a1a1aa",fontSize:"clamp(8px,.65vw,14px)",flexShrink:0}}>* Prior-year available records through yesterday's equivalent date; growth uses matching completed dates. TEST figures are not production financial records.</footer>
+   <footer style={{color:"#a1a1aa",fontSize:"clamp(8px,.65vw,14px)",flexShrink:0}}>* Prior-year available records through yesterday's equivalent date; growth uses matching completed dates. {snapshot.environment==="test"?" TEST figures are not production financial records.":""}</footer>
   </>}
  </main>;
 }
