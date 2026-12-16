@@ -78,7 +78,9 @@ export async function POST(req: NextRequest) {
   try {
     let identity: Row = {};
     if (native) {
-      if (req.headers.has("origin") || req.headers.has("cookie")) return denied();
+      // Preview protection may require its own deployment-scoped cookie. It is never application auth.
+      // Reject BGM browser sessions; the native operation still requires the independent terminal secret.
+      if (req.headers.has("origin") || req.cookies.has("bgm_system_session")) return denied();
       const id = req.headers.get("x-bgm-hu20-terminal-id");
       const auth = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get("authorization") || "");
       if (!uuid(id) || !auth) return denied();
