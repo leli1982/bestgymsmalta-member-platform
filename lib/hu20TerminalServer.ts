@@ -30,12 +30,15 @@ export async function authenticateHu20Terminal(
   const db = getSupabaseAdmin();
   const result = await db
     .from("bgm_staff_terminals")
-    .select("id, gym_id, name, credential_hash, active, model")
+    .select("id, gym_id, name, credential_hash, active, model, metadata")
     .eq("id", id)
     .maybeSingle();
   if (result.error) throw result.error;
   const terminal = result.data;
-  if (!terminal?.active || !verifyHu20TerminalSecret(match[1], terminal.credential_hash)) {
+  // Legacy HU20 TEST routes must never authenticate R17 or future physical-protocol terminals.
+  // All legacy registrations have the explicit hu20-test-v1 tag; missing/unknown tags fail closed.
+  if (!terminal?.active || terminal.metadata?.connection_protocol !== "hu20-test-v1" ||
+      !verifyHu20TerminalSecret(match[1], terminal.credential_hash)) {
     return null;
   }
   const gym = await db.from("bgm_gyms").select("id, status").eq("id", terminal.gym_id).maybeSingle();
