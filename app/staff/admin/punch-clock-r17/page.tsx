@@ -28,7 +28,7 @@ export default function R17TestPage() {
     try { await action(); } catch {setMessage("TEST operation not confirmed. Do not retry an uncertain registration; refresh the inventory first.");}
     finally {setBusy(false);}
   }
-  return <main className="min-h-screen bg-zinc-100 p-6 text-zinc-900">
+  return <main className="bgm-admin-light min-h-screen bg-zinc-100 p-6 text-zinc-900">
     <div className="mx-auto max-w-3xl space-y-5">
       <a href="/staff/admin" className="text-sm font-bold text-orange-700">Back to Super Admin</a>
       <header className="rounded-2xl bg-white p-6">
