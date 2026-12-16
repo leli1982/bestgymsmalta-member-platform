@@ -7,10 +7,14 @@ export const runtime = "nodejs";
 const headers = {"Cache-Control":"private, no-store, max-age=0","Pragma":"no-cache","X-Robots-Tag":"noindex"};
 const TEST_DB = "https://vlvyqdjhzdcxatilbdiv.supabase.co";
 export async function GET(request:NextRequest) {
-  // Preview-only release guard. Production requires a separately reviewed release.
-  if (process.env.VERCEL_ENV !== "preview" ||
-      process.env.VERCEL_GIT_COMMIT_REF !== "feature/live-performance-monitor" ||
-      process.env.SUPABASE_URL !== TEST_DB || process.env.NEXT_PUBLIC_SUPABASE_URL !== TEST_DB)
+  // Bind each deployment to its intended database and branch; fail closed.
+  const LIVE_DB = "https://jsuolemirhivqhjbjetv.supabase.co";
+  const matches = (url:string) => process.env.SUPABASE_URL === url && process.env.NEXT_PUBLIC_SUPABASE_URL === url;
+  const isTest = process.env.VERCEL_ENV === "preview" &&
+      process.env.VERCEL_GIT_COMMIT_REF === "feature/live-performance-monitor" && matches(TEST_DB);
+  const isLive = process.env.VERCEL_ENV === "production" &&
+      process.env.VERCEL_GIT_COMMIT_REF === "main" && matches(LIVE_DB);
+  if (!isTest && !isLive)
     return NextResponse.json({error:"Monitor not released."},{status:404,headers});
   try {
     const auth = await requireSuperAdmin(request);
@@ -18,7 +22,7 @@ export async function GET(request:NextRequest) {
     const finance = request.nextUrl.searchParams.get("mode") !== "activity";
     const result = await getSupabaseAdmin().rpc("bgm_live_performance_snapshot",{p_finance:finance});
     if (result.error || !result.data || !Array.isArray(result.data.gyms)) throw new Error("Snapshot unavailable");
-    return NextResponse.json(result.data,{headers});
+    return NextResponse.json({...result.data,environment:isLive?"production":"test"},{headers});
   } catch {
     return NextResponse.json({error:"Monitor data unavailable."},{status:503,headers});
   }
