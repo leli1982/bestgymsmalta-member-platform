@@ -100,13 +100,13 @@ export default function PerformanceMonitor(){
    </div>
   </header>
   {status==="denied"?<p style={{margin:"auto"}}>Super Admin login required. <a href="/staff" style={{color:"#ffb400"}}>Return to Staff Portal</a></p>:!snapshot?<p style={{margin:"auto"}}>{status==="stale"?"Connection unavailable. Reconnecting…":"Loading TEST monitor…"}</p>:<>
-   <section aria-label="Group overview" style={{background:"linear-gradient(110deg,#24272c 0%,#1d2024 65%,#202922 100%)",border:"1px solid #49433a",borderLeft:"clamp(3px,.3vw,7px) solid #ffb400",borderRadius:8,padding:"clamp(7px,.8vw,20px) clamp(9px,1.1vw,28px)",display:"flex",flexDirection:"column",gap:"clamp(5px,.45vw,12px)",flexShrink:0,boxShadow:"0 3px 12px #0005",marginBottom:"clamp(2px,.3vh,8px)"}}>
+   <section aria-label="Group overview" style={{background:"#FFB400",border:"1px solid #e6a200",borderRadius:8,padding:"clamp(7px,.8vw,20px) clamp(9px,1.1vw,28px)",display:"flex",flexDirection:"column",gap:"clamp(5px,.45vw,12px)",flexShrink:0,boxShadow:"0 3px 12px #0005",marginBottom:"clamp(2px,.3vh,8px)"}}>
     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
-     <h2 style={{margin:0,color:"#ffb400",fontSize:"clamp(10px,.95vw,22px)",fontWeight:900,letterSpacing:".12em",lineHeight:1.15}}>GROUP OVERVIEW</h2>
-     <span style={{color:"#c5c6ca",fontSize:"clamp(9px,.7vw,16px)",whiteSpace:"nowrap"}}>ALL {gyms.length} ACTIVE GYMS</span>
+     <h2 style={{margin:0,color:"#171717",fontSize:"clamp(10px,.95vw,22px)",fontWeight:900,letterSpacing:".12em",lineHeight:1.15}}>GROUP OVERVIEW</h2>
+     <span style={{color:"#493400",fontSize:"clamp(9px,.7vw,16px)",whiteSpace:"nowrap"}}>ALL {gyms.length} ACTIVE GYMS</span>
     </div>
     <div style={{display:"grid",gridTemplateColumns:size.w<560?"repeat(2,minmax(0,1fr))":"repeat(4,minmax(0,1fr))",gap:"clamp(5px,.8vw,20px)"}}>
-     {[[ "TODAY",money(sum("todayCents"))],["THIS MONTH",money(sum("monthCents"))],["THIS YEAR",money(sum("yearCents"))],["CHECK-INS TODAY",String(gyms.reduce((s,g)=>s+g.checkins,0))]].map(([label,value],i)=><div key={label} style={{minWidth:0,borderLeft:i% (size.w<560?2:4)===0?"none":"1px solid #44474b",paddingLeft:i% (size.w<560?2:4)===0?0:"clamp(6px,.8vw,20px)"}}><div style={{color:"#b8bbc0",fontSize:"clamp(9px,.8vw,18px)",fontWeight:700,letterSpacing:".045em"}}>{label}</div><div style={{color:i===3?"#39d98a":"#ffffff",fontSize:"clamp(12px,1.9vw,44px)",fontWeight:850,whiteSpace:"nowrap",letterSpacing:"-.035em",lineHeight:1.15}}>{value}</div></div>)}
+     {[[ "TODAY",money(sum("todayCents"))],["THIS MONTH",money(sum("monthCents"))],["THIS YEAR",money(sum("yearCents"))],["CHECK-INS TODAY",String(gyms.reduce((s,g)=>s+g.checkins,0))]].map(([label,value],i)=><div key={label} style={{minWidth:0,borderLeft:i% (size.w<560?2:4)===0?"none":"1px solid #17171735",paddingLeft:i% (size.w<560?2:4)===0?0:"clamp(6px,.8vw,20px)"}}><div style={{color:"#493400",fontSize:"clamp(9px,.8vw,18px)",fontWeight:700,letterSpacing:".045em"}}>{label}</div><div style={{color:i===3?"#123d24":"#171717",fontSize:"clamp(12px,1.9vw,44px)",fontWeight:850,whiteSpace:"nowrap",letterSpacing:"-.035em",lineHeight:1.15}}>{value}</div></div>)}
     </div>
    </section>
    <div ref={grid} style={{flex:1,minHeight:0,display:"flex",flexDirection:"column",gap:"clamp(4px,.5vw,10px)"}}>
