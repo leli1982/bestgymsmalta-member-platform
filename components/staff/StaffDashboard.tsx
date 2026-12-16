@@ -2,7 +2,7 @@
 
 import { formatEuropeanDateTime } from "@/lib/europeanDate";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Barcode,
   Beer,
@@ -30,6 +30,7 @@ type SystemUser = {
   username: string;
   displayName: string;
   isSuperAdmin: boolean;
+  role?: "gym_staff" | "gym_manager" | "super_admin";
   permissions: string[];
 };
 
@@ -72,6 +73,76 @@ function Tile({ label, icon: Icon, href, onClick, badge, disabled = false }: {
   if (disabled) return <div className={cls}>{content}</div>;
   if (href) return <a href={href} aria-label={label} className={cls}>{content}</a>;
   return <button type="button" aria-label={label} onClick={onClick} className={cls}>{content}</button>;
+}
+
+// Isolated R17 preview handoff. Never replaces the operational Punch Clock tile.
+// The API independently enforces the exact preview origin, branch, TEST DB and staff role.
+function R17TestLaunch() {
+  const [available, setAvailable] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [uri, setUri] = useState("");
+  const [message, setMessage] = useState("");
+  const pending = useRef<AbortController | null>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    const controller = new AbortController();
+    void fetch("/api/staff-hu20/r17-test", {
+      cache: "no-store", credentials: "same-origin", signal: controller.signal,
+    }).then(async res => res.ok ? res.json() : null).then(body => {
+      if (!controller.signal.aborted && mounted.current)
+        setAvailable(body?.ok === true && body.mode === "synthetic-test" &&
+          body.version === "R17" && body.physicalCapture === false && body.productionRelease === false);
+    }).catch(() => { if (!controller.signal.aborted && mounted.current) setAvailable(false); });
+    return () => { mounted.current = false; controller.abort(); pending.current?.abort(); pending.current = null; };
+  }, []);
+  useEffect(() => {
+    if (!uri) return;
+    const timer = window.setTimeout(() => {
+      setUri("");
+      setMessage("TEST launch expired. Prepare a fresh launch only if needed.");
+    }, 75000);
+    return () => window.clearTimeout(timer);
+  }, [uri]);
+  async function prepare() {
+    if (!available || pending.current || uri) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true); setMessage(""); setUri("");
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    try {
+      const res = await fetch("/api/staff-hu20/r17-test", {
+        method: "POST", cache: "no-store", credentials: "same-origin",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({operation: "launch"}), signal: controller.signal,
+      });
+      const body = await res.json();
+      if (!res.ok || body?.ok !== true || body.mode !== "synthetic-test" ||
+          typeof body.launchUri !== "string" ||
+          !/^bgm-hu20-r17-test:\/\/launch\/[0-9a-f]{64}$/.test(body.launchUri))
+        throw new Error("TEST launch not confirmed");
+      if (mounted.current && !controller.signal.aborted) setUri(body.launchUri);
+    } catch {
+      if (mounted.current) setMessage("R17 TEST launch unavailable. The existing Staff Portal remains available.");
+    } finally {
+      window.clearTimeout(timeout);
+      if (pending.current === controller) pending.current = null;
+      if (mounted.current) setBusy(false);
+    }
+  }
+  if (!available) return null;
+  return <section className="mt-3 rounded-xl border border-zinc-200 bg-white p-3 text-sm">
+    <p className="font-bold text-zinc-950">Punch Clock R17 TEST — synthetic only</p>
+    <p className="mt-1 text-zinc-700">Separate development handoff. Do not use for staff attendance.</p>
+    <button type="button" className="mt-2 rounded-lg bg-zinc-950 px-3 py-2 font-bold text-white disabled:opacity-50"
+      disabled={busy || !!uri} onClick={() => void prepare()}>{busy ? "Preparing…" : "Prepare TEST launch"}</button>
+    {uri && <a className="ml-3 font-bold underline" href={uri}
+      onClick={() => { window.setTimeout(() => { if (mounted.current) { setUri(""); setMessage("TEST launch handed to Windows. No automatic retry."); } }, 0); }}>
+      Open R17 TEST kiosk
+    </a>}
+    {uri && <button type="button" className="ml-3 underline" onClick={() => setUri("")}>Discard</button>}
+    {message && <p role="status" className="mt-2 text-zinc-800">{message}</p>}
+  </section>;
 }
 
 export default function StaffDashboard({ user, onLogout }: Props) {
@@ -176,6 +247,7 @@ export default function StaffDashboard({ user, onLogout }: Props) {
           If prompted, allow Windows to open BGM Punch Clock. If nothing opens, <a className="font-bold underline" href={punchLaunchUri}>open the installed kiosk</a> within 90 seconds, or click Punch Clock again. If Windows reports no application, ask the technician to install the local launcher.
           <button type="button" className="ml-3 font-bold underline" onClick={()=>setPunchLaunchUri("")}>Dismiss</button>
         </div>}
+        {user.gymId === "bgm-talqroqq" && user.role === "gym_staff" && !user.isSuperAdmin && <R17TestLaunch key={user.id} />}
         <div className="mt-5"><StaffMembershipQueue refreshToken={queueRefreshToken} onCountChange={setQueueCount} compact /></div>
 
         {membersOpen && (
