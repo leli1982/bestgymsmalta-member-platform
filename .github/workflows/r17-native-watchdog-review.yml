@@ -13,7 +13,7 @@ jobs:
       - name: Compile and exercise contained generated fixture processes
         shell: powershell
         run: |
-          $src = 'docs/r17-persistent-handoff/watchdog-review/WatchdogReview.cs'
+          $src = Join-Path $env:GITHUB_WORKSPACE 'docs\r17-persistent-handoff\watchdog-review\WatchdogReview.cs'
           $exe = Join-Path $env:RUNNER_TEMP 'BgmWatchdogReview.exe'
           $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
           & $csc /nologo /target:exe /platform:x64 /out:$exe $src
