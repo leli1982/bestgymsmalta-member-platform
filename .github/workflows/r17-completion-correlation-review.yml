@@ -1,0 +1,21 @@
+name: R17 completion correlation review
+on:
+  push:
+    branches: [test/r17-completion-correlation-review]
+permissions:
+  contents: read
+jobs:
+  metadata-review:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate generated metadata in server and Windows worker languages
+        shell: powershell
+        run: |
+          $root=Join-Path $env:GITHUB_WORKSPACE 'docs\r17-persistent-handoff\completion-review'
+          node --test (Join-Path $root 'completion-receipt.test.mjs')
+          if($LASTEXITCODE -ne 0){throw 'Node contract tests failed.'}
+          node (Join-Path $root 'build-cross-language-fixtures.mjs')
+          if($LASTEXITCODE -ne 0){throw 'Generated fixtures failed.'}
+          & (Join-Path $root 'Test-CompletionReceiptReview.ps1')
