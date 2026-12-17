@@ -1,0 +1,21 @@
+name: R17 synthetic Windows package
+on:
+  push:
+    branches: [test/r17-persistent-synthetic-build]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse PowerShell 5.1 and build synthetic-only EXE
+        shell: powershell
+        run: ./docs/r17-persistent-handoff/windows/Build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: R17-persistent-synthetic-test
+          path: docs/r17-persistent-handoff/windows/build/BGM-R17-Persistent-SYNTHETIC-TEST.exe
+          if-no-files-found: error
+          retention-days: 7
