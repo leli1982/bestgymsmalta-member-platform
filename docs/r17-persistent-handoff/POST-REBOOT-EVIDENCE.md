@@ -1,0 +1,9 @@
+# R17 synthetic installed post-reboot proof — 17 December 2026
+
+- TEST project only: vlvyqdjhzdcxatilbdiv. Never LIVE. No hardware, biometric capture, recognition, or attendance recorded.
+- Initial successful installed handoff, then post-reboot failures. Local Service vault/preview/health/stopped-terminal verification passed independently.
+- Diagnostic worker recorded repeated pipe-stage MethodInvocationException. Existing readiness marker replacement used `[IO.File]::Replace($tmp,$path,$null)`. On Windows PowerShell 5.1 user reproduced `The path is not of a legal form.`; `[NullString]::Value` passed the replacement regression and fresh worker readiness. Original file hash checked before patch.
+- Following reboot, readiness published at 14:05:19 UTC; a ticket issued ~46 seconds earlier went unconsumed. Process 2600 remained active in session 0. After worker readiness and expiration of the unsuccessful scope, a fresh isolated ticket passed: kiosk HANDOFF VERIFIED, backend independently read issued=1 consumed=1 last_consumed_at=2026-12-17T14:10:55.948129Z no pending ticket, disabled operational gate and terminal.
+- Scope explicitly expired in TEST after success, retaining evidence counters (issued=1, consumed=1). No operational gate changed.
+- Consolidated Startup.ps1 corrected; Build.ps1 includes Windows regression. Temporary deployed Transport/Worker diagnostic logging is not a permanent package change. Initial installer binary is superseded for restart fix; rebuilt package requires CI verification. No need to repeat the successful handoff on the patched installed laptop.
+- Slow startup: readiness appeared approximately five minutes after the worker process start timestamp; precise contributing resource cause unconfirmed. Do not issue a ticket before readiness; a 90-second ticket is intentionally not extended. No LIVE release or physical-reader test approved by this result.
