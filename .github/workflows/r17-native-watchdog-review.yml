@@ -1,0 +1,22 @@
+name: R17 native watchdog review
+on:
+  push:
+    branches: [test/r17-native-watchdog-review]
+permissions:
+  contents: read
+jobs:
+  fixture-review:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and exercise contained generated fixture processes
+        shell: powershell
+        run: |
+          $src = 'docs/r17-persistent-handoff/watchdog-review/WatchdogReview.cs'
+          $exe = Join-Path $env:RUNNER_TEMP 'BgmWatchdogReview.exe'
+          $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          & $csc /nologo /target:exe /platform:x64 /out:$exe $src
+          if($LASTEXITCODE -ne 0){throw 'Compilation failed'}
+          & $exe --selftest
+          if($LASTEXITCODE -ne 0){throw 'Watchdog fixtures failed'}
