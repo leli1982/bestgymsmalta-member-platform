@@ -1,0 +1,28 @@
+name: R17 generated start correlation review
+on:
+  push:
+    branches:
+      - test/r17-start-correlation
+    paths:
+      - '.github/workflows/r17-start-correlation-review.yml'
+permissions:
+  contents: read
+jobs:
+  generated-metadata-only:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: New Node metadata integration cases
+        shell: powershell
+        working-directory: docs/r17-persistent-handoff/completion-review
+        run: |
+          node --test RecognitionStartReview.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: New Windows PowerShell metadata integration cases
+        shell: powershell
+        working-directory: docs/r17-persistent-handoff/completion-review
+        run: |
+          & .\Test-RecognitionStartReview.ps1
