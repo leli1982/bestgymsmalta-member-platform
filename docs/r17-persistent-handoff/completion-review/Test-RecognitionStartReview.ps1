@@ -2,7 +2,10 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'RecognitionStartReview.ps1')
-$cases=@(Get-Content -Raw (Join-Path $PSScriptRoot 'recognition-start.fixtures.json') | ConvertFrom-Json)
+$decoded=Get-Content -Raw (Join-Path $PSScriptRoot 'recognition-start.fixtures.json') | ConvertFrom-Json
+# Windows PowerShell returns a JSON array as one pipeline object. Enumerate it explicitly.
+$cases=@($decoded)
+if($cases.Count -ne 19){throw 'Unexpected generated fixture count'}
 $passed=0
 foreach($case in $cases){
  $accepted=$false;$start=$null
@@ -20,7 +23,8 @@ foreach($case in $cases){
  }
  $passed++
 }
-$s=Get-R17GeneratedRecognitionStart $cases[0].metadata $cases[0].binding $cases[0].serverObservedAt
+$first=$cases[0]
+$s=Get-R17GeneratedRecognitionStart $first.metadata $first.binding $first.serverObservedAt
 $invalidRejected=$false
 try{New-R17GeneratedCompletionExpected $s 'guessed'|Out-Null}catch{$invalidRejected=$true}
 if(-not $invalidRejected){throw 'Invalid result accepted'}
