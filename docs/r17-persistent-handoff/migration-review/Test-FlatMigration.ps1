@@ -12,7 +12,7 @@ function Reject([string]$Name,[scriptblock]$Test){
  $script:passed++;Write-Host "PASS: $Name"
 }
 function Write-Text([string]$Path,[string]$Value){[IO.File]::WriteAllText($Path,$Value,[Text.UTF8Encoding]::new($false))}
-function New-FlatFixture {
+function New-FlatFixture([ValidateSet('r17-r2-source','r17-r2-installer')][string]$baselineId='r17-r2-source'){
  $root=Join-Path ([IO.Path]::GetTempPath()) ('BGM-R17-SPLIT-LAYOUT-FIXTURE-'+[Guid]::NewGuid().ToString('N'))
  $acl=[Security.AccessControl.DirectorySecurity]::new()
  $acl.SetSecurityDescriptorSddlForm('O:BAG:BAD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;GRGX;;;LS)')
@@ -26,7 +26,15 @@ function New-FlatFixture {
  $null=[IO.Directory]::CreateDirectory((Join-Path $root 'State'))
  foreach($n in $script:R17FlatPins.Keys){
   $src=Join-Path $script:R17FlatSource $n;if((Get-R17LayoutDigest $src) -cne $script:R17FlatPins[$n]){throw 'Original source pin mismatch.'}
-  [IO.File]::Copy($src,(Join-Path $root $n),$false)
+  $dest=Join-Path $root $n
+  if($baselineId -ceq 'r17-r2-installer'){
+   # Reconstruct the verified archive bytes in the fixture, preserving UTF-8 BOM.
+   # The live inventory gate itself compares exact hashes, never normalizes.
+   $text=[Text.UTF8Encoding]::new($false,$true).GetString([IO.File]::ReadAllBytes($src))
+   $bytes=[Text.UTF8Encoding]::new($false,$true).GetBytes($text.Replace("`r`n","`n").Replace("`n","`r`n"))
+   [IO.File]::WriteAllBytes($dest,$bytes)
+   if((Get-R17LayoutDigest $dest) -cne $script:R17BinaryPins[$n]){throw 'Verified embedded R2 byte reconstruction mismatch.'}
+  }else{[IO.File]::Copy($src,$dest,$false)}
  }
  $sentinels=@('State/existing-state.txt','r17-service-config.json','r17-service-credentials.dpapi')
  $hashes=@{};foreach($s in $sentinels){$p=Join-Path $root $s;Write-Text $p "dummy sentinel $s";$hashes[$s]=Get-R17LayoutDigest $p}
@@ -97,6 +105,18 @@ try{
  Check 'raw interrupted replacement retains recognizable inherited ACL fingerprint' {$view.digest -ceq $f.workerAcl}
  $status=Restore-R17FlatMigrationFixture $f.root
  Check 'journal recovers interruption before ACL normalization and removes duplicate explicit rules' {$status -ceq 'FLAT_CODE_RESTORED' -and (Test-FlatBaseline $f.root) -and (Test-EntrypointAcls $f) -and (Test-FixtureIdentity $f)}
+ $g=New-FlatFixture 'r17-r2-installer'
+ Check 'all ten exact Windows R2 installer payload hashes recognized as one binary profile' {(Get-R17FlatFixtureProfile $g.root) -ceq 'r17-r2-installer'}
+ $null=Prepare-R17FlatMigrationFixture $g.root
+ Check 'journal preserves exact binary original profile not repository profile' {(Read-R17FlatMigrationJournal $g.root).baseline -ceq 'r17-r2-installer' -and (Get-R17LayoutDigest (Join-Path $g.root 'MigrationBackup\worker.ps1')) -ceq $script:R17BinaryPins['PersistentHandoffWorker.ps1']}
+ $null=Switch-R17FlatMigrationFixture $g.root
+ $status=Restore-R17FlatMigrationFixture $g.root
+ Check 'binary-byte migration rollback restores exact installer bytes and ACLs' {$status -ceq 'FLAT_CODE_RESTORED' -and (Get-R17FlatFixtureProfile $g.root) -ceq 'r17-r2-installer' -and (Test-EntrypointAcls $g) -and (Test-FixtureIdentity $g)}
+ $h=New-FlatFixture 'r17-r2-installer'
+ [IO.File]::Copy((Join-Path $script:R17FlatSource 'Startup.ps1'),(Join-Path $h.root 'Startup.ps1'),$true)
+ Reject 'mixed exact source and installer hashes are not accepted as a complete profile' {Prepare-R17FlatMigrationFixture $h.root}
+ Check 'mixed profile refusal preserves original bytes and does not create backup' {-not(Test-Path (Join-Path $h.root 'MigrationBackup')) -and (Get-R17LayoutDigest (Join-Path $h.root 'Startup.ps1')) -ceq $script:R17FlatPins['Startup.ps1'] -and (Test-FixtureIdentity $h)}
+
 
 }finally{
  foreach($r in $script:roots){if(Test-Path -LiteralPath $r){Assert-R17SplitFixture $r;Remove-Item -LiteralPath $r -Recurse -Force}}

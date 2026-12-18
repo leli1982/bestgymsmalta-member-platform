@@ -16,6 +16,19 @@ $script:R17FlatPins=[ordered]@{
  'UI/Pipe.cs'='5b2b86d794358ded52e4d8c4d7facc436720a80b684b099ff77cc811ae748197'
  'UI/Hu20-KioskDisplay.ps1'='f41ee71b33297d6aa09df0845f0cdf878a2eee259447044e9f552b72217701d7'
 }
+# SHA-256 pins taken from the verified R2 EXE embedded ZIP, not the observed laptop.
+$script:R17BinaryPins=[ordered]@{
+ 'Transport.ps1'='8a2efc2d33325d991d5dd84f24f74bf99fd3bde93244ec2a56fb0449178e676b'
+ 'Startup.ps1'='51766732e0b636606f60b294357ac33a8a899be01f25e407f72605db69eeafa1'
+ 'Preview.ps1'='277d45285e7ab9bb6acc8bbc15117e70fbeb64a3def941ed08f6c361ed91064c'
+ 'Provisioning.ps1'='89660bd5dfc2b6d69614d9dc70d33b162cc79f8989400b558c1eb59fe455f963'
+ 'Vault.ps1'='993572a5d34fc520fbcd4ea55722e152eef6f3d614774a86354372a7971ff111'
+ 'PersistentHandoffWorker.ps1'='f1f1a4ea63653221c5d3e6e5aefb4cb5eda2b920073598485dd0ed02cc8301bc'
+ 'Pipe.cs'='5b2b86d794358ded52e4d8c4d7facc436720a80b684b099ff77cc811ae748197'
+ 'UI/Client.ps1'='53380a706a87356a5e1e2f86d593379ddc7f2160c42cf588784997af85ab6a7d'
+ 'UI/Pipe.cs'='5b2b86d794358ded52e4d8c4d7facc436720a80b684b099ff77cc811ae748197'
+ 'UI/Hu20-KioskDisplay.ps1'='3636eca6475aea4986059ea247dd043c7f2562d9c9d258733977ccfbc51a0fa3'
+}
 $script:R17Entrypoints=@(
  @{path='PersistentHandoffWorker.ps1';backup='worker.ps1';candidate='WorkerDispatch.ps1';newHash='bcd3f423ef247d93f45bb8d09b2d26548d4a8fb93aa050addc0773f97abf0556'},
  @{path='UI/Client.ps1';backup='client.ps1';candidate='ClientDispatch.ps1';newHash='67d481411ba341cedab29e261c9cc73038fed598db497ef97c3f15ff31bc3a73'}
@@ -27,13 +40,27 @@ function Get-R17FlatFixtureInventory([string]$Root){
  if([IO.File]::ReadAllText($marker) -cne 'BGM-R17-PERSISTENT-SYNTHETIC-HANDOFF-V1'){throw 'Not a known R17 synthetic marker.'}
  $rows=@(foreach($name in $script:R17FlatPins.Keys){
   $p=Join-Path $Root $name;Assert-R17LayoutPlain $p $Root
-  [pscustomobject]@{path=$name;hash=(Get-R17LayoutDigest $p);expected=$script:R17FlatPins[$name]}
+  [pscustomobject]@{path=$name;hash=(Get-R17LayoutDigest $p)}
  })
  return $rows
 }
-function Assert-R17FlatFixtureBaseline([string]$Root){
+function Get-R17FlatBaselinePins([string]$baselineId){
+ if($baselineId -ceq 'r17-r2-source'){return $script:R17FlatPins}
+ if($baselineId -ceq 'r17-r2-installer'){return $script:R17BinaryPins}
+ throw 'Unknown exact baseline profile.'
+}
+function Get-R17FlatFixtureProfile([string]$Root){
  $rows=@(Get-R17FlatFixtureInventory $Root)
- foreach($row in $rows){if($row.hash -cne $row.expected){throw ('Unknown flat source inventory: '+$row.path)}}
+ foreach($baselineId in @('r17-r2-source','r17-r2-installer')){
+  $pins=Get-R17FlatBaselinePins $baselineId
+  $match=$true;foreach($row in $rows){if($row.hash -cne $pins[$row.path]){$match=$false;break}}
+  if($match){return $baselineId}
+ }
+ throw 'Unknown or mixed flat source inventory. Neither complete exact baseline matches.'
+}
+function Assert-R17FlatFixtureBaseline([string]$Root,[string]$ExpectedProfile=''){
+ $baselineId=Get-R17FlatFixtureProfile $Root
+ if($ExpectedProfile -and $baselineId -cne $ExpectedProfile){throw 'Original baseline profile changed.'}
 }
 function Enter-R17FlatMigrationLock([string]$Root){
  Assert-R17SplitFixture $Root;$p=Join-Path $Root 'migration.lock'
@@ -72,11 +99,12 @@ function Repair-R17MigrationAcl([string]$Root,[string]$Path,[string]$ExpectedDig
  $confirmed=Get-R17MigrationAclView $Path
  if($confirmed.digest -cne $ExpectedDigest -or $confirmed.explicitCount -ne 0){throw 'Entrypoint ACL restoration not confirmed.'}
 }
-function Write-R17FlatMigrationJournal([string]$Root,[string]$Digest,[string]$WorkerAcl,[string]$UiAcl){
+function Write-R17FlatMigrationJournal([string]$Root,[string]$Digest,[string]$WorkerAcl,[string]$UiAcl,[string]$baselineId){
  Assert-R17SplitFixture $Root
  if(-not(Test-R17LayoutDigest $Digest) -or -not(Test-R17LayoutDigest $WorkerAcl) -or -not(Test-R17LayoutDigest $UiAcl)){throw 'Invalid candidate or ACL digest.'}
+ $null=Get-R17FlatBaselinePins $baselineId
  $path=Join-Path $Root 'migration-journal.json';$tmp=Join-Path $Root ('migration-'+[Guid]::NewGuid().ToString('N')+'.tmp')
- $bytes=[Text.UTF8Encoding]::new($false).GetBytes(([ordered]@{schema='r17-flat-migration-fixture-v1';baseline='r17-r2-exact';candidate=$Digest;workerAcl=$WorkerAcl;uiAcl=$UiAcl}|ConvertTo-Json -Compress))
+ $bytes=[Text.UTF8Encoding]::new($false).GetBytes(([ordered]@{schema='r17-flat-migration-fixture-v1';baseline=$baselineId;candidate=$Digest;workerAcl=$WorkerAcl;uiAcl=$UiAcl}|ConvertTo-Json -Compress))
  $created=$false
  try{
   $f=[IO.FileStream]::new($tmp,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None,4096,[IO.FileOptions]::WriteThrough);$created=$true
@@ -88,13 +116,13 @@ function Read-R17FlatMigrationJournal([string]$Root){
  Assert-R17SplitFixture $Root
  $j=Read-R17LayoutJson (Join-Path $Root 'migration-journal.json') $Root 1024
  if(-not(Test-R17LayoutFields $j @('schema','baseline','candidate','workerAcl','uiAcl')) -or $j.schema -cne 'r17-flat-migration-fixture-v1' -or
-    $j.baseline -cne 'r17-r2-exact' -or -not(Test-R17LayoutDigest $j.candidate) -or -not(Test-R17LayoutDigest $j.workerAcl) -or -not(Test-R17LayoutDigest $j.uiAcl)){throw 'Invalid migration journal.'}
+    $j.baseline -cnotin @('r17-r2-source','r17-r2-installer') -or -not(Test-R17LayoutDigest $j.candidate) -or -not(Test-R17LayoutDigest $j.workerAcl) -or -not(Test-R17LayoutDigest $j.uiAcl)){throw 'Invalid migration journal.'}
  return $j
 }
 function Prepare-R17FlatMigrationFixture([string]$Root){
  $lock=Enter-R17FlatMigrationLock $Root
  try{
-  Assert-R17FlatFixtureBaseline $Root
+  $baselineId=Get-R17FlatFixtureProfile $Root;$pins=Get-R17FlatBaselinePins $baselineId
   $public=Join-Path $Root 'UI';$backup=Join-Path $Root 'MigrationBackup'
   foreach($p in @($backup,(Join-Path $Root 'Releases'),(Join-Path $public 'Releases'),(Join-Path $Root 'ReleaseResolver.ps1'),(Join-Path $public 'ReleaseResolver.ps1'),(Join-Path $public 'active-release.json'),(Join-Path $Root 'migration-journal.json'),(Join-Path $Root 'migration-recovered.json'))){
    if(Test-Path -LiteralPath $p){throw 'Existing migration state; do not retry without inventory.'}
@@ -107,13 +135,13 @@ function Prepare-R17FlatMigrationFixture([string]$Root){
   if($workerAcl.explicitCount -ne 0 -or $uiAcl.explicitCount -ne 0){throw 'Unknown original explicit ACL; no migration.'}
   # All changes so far are side-by-side; no old entry point or identity is replaced.
   $null=[IO.Directory]::CreateDirectory($backup)
-  foreach($e in $script:R17Entrypoints){$p=Join-Path $backup $e.backup;[IO.File]::Copy((Join-Path $Root $e.path),$p,$false);if((Get-R17LayoutDigest $p) -cne $script:R17FlatPins[$e.path]){throw 'Backup mismatch.'}}
+  foreach($e in $script:R17Entrypoints){$p=Join-Path $backup $e.backup;[IO.File]::Copy((Join-Path $Root $e.path),$p,$false);if((Get-R17LayoutDigest $p) -cne $pins[$e.path]){throw 'Backup mismatch.'}}
   $null=[IO.Directory]::CreateDirectory((Join-Path $Root 'Releases'));$null=[IO.Directory]::CreateDirectory((Join-Path $public 'Releases'))
   [IO.File]::Copy($resolver,(Join-Path $Root 'ReleaseResolver.ps1'),$false);[IO.File]::Copy($resolver,(Join-Path $public 'ReleaseResolver.ps1'),$false)
   $digest=Add-R17SplitSourceRelease $Root '3.0.0'
   Set-R17SplitFixtureSelection $Root $digest $null
   # Persist recovery metadata before either stable entrypoint may be replaced.
-  Write-R17FlatMigrationJournal $Root $digest $workerAcl.digest $uiAcl.digest
+  Write-R17FlatMigrationJournal $Root $digest $workerAcl.digest $uiAcl.digest $baselineId
   return $digest
  }finally{$lock.Dispose()}
 }
@@ -121,7 +149,7 @@ function Set-R17MigrationFixtureEntry([string]$Root,$Entry,[string]$Source,[stri
  Assert-R17SplitFixture $Root
  $allowed=@($script:R17Entrypoints|Where-Object {$_.path -ceq $Entry.path})
  if($allowed.Count -ne 1){throw 'Only the two known entrypoints can be replaced.'}
- $e=$allowed[0];$oldHash=$script:R17FlatPins[$e.path]
+ $e=$allowed[0];$pins=Get-R17FlatBaselinePins (Read-R17FlatMigrationJournal $Root).baseline;$oldHash=$pins[$e.path]
  $expectedSource=if($Expected -ceq $oldHash -and $Replacement -ceq $e.newHash){Join-Path $script:R17LayoutSource $e.candidate}elseif($Expected -ceq $e.newHash -and $Replacement -ceq $oldHash){Join-Path (Join-Path $Root 'MigrationBackup') $e.backup}else{throw 'Unknown entrypoint hash transition.'}
  if([IO.Path]::GetFullPath($Source) -ine [IO.Path]::GetFullPath($expectedSource)){throw 'Invalid entrypoint replacement source.'}
  $destination=Join-Path $Root $e.path
@@ -139,12 +167,12 @@ function Set-R17MigrationFixtureEntry([string]$Root,$Entry,[string]$Source,[stri
  }finally{if($created -and (Test-Path -LiteralPath $tmp)){Remove-Item -LiteralPath $tmp -Force}}
 }
 function Assert-R17PreparedFlatMigration([string]$Root){
- $j=Read-R17FlatMigrationJournal $Root;$public=Join-Path $Root 'UI';$backup=Join-Path $Root 'MigrationBackup'
+ $j=Read-R17FlatMigrationJournal $Root;$pins=Get-R17FlatBaselinePins $j.baseline;$public=Join-Path $Root 'UI';$backup=Join-Path $Root 'MigrationBackup'
  if((Resolve-R17VersionedWorker $Root).digest -cne $j.candidate -or (Resolve-R17VersionedUI $public).digest -cne $j.candidate){throw 'Candidate release mismatch.'}
  foreach($p in @((Join-Path $Root 'ReleaseResolver.ps1'),(Join-Path $public 'ReleaseResolver.ps1'))){Assert-R17LayoutPlain $p $Root;if((Get-R17LayoutDigest $p) -cne $script:R17ResolverPin){throw 'Resolver pin mismatch.'}}
  foreach($e in $script:R17Entrypoints){
   $old=Join-Path $backup $e.backup;Assert-R17LayoutPlain $old $Root
-  if((Get-R17LayoutDigest $old) -cne $script:R17FlatPins[$e.path] -or (Get-R17LayoutDigest (Join-Path $script:R17LayoutSource $e.candidate)) -cne $e.newHash){throw 'Backup or candidate mismatch.'}
+  if((Get-R17LayoutDigest $old) -cne $pins[$e.path] -or (Get-R17LayoutDigest (Join-Path $script:R17LayoutSource $e.candidate)) -cne $e.newHash){throw 'Backup or candidate mismatch.'}
  }
  return $j
 }
@@ -154,7 +182,7 @@ function Switch-R17FlatMigrationFixture([string]$Root,[ValidateSet('worker','bot
  $lock=Enter-R17FlatMigrationLock $Root
  try{
   $j=Assert-R17PreparedFlatMigration $Root
-  Assert-R17FlatFixtureBaseline $Root
+  Assert-R17FlatFixtureBaseline $Root $j.baseline;$pins=Get-R17FlatBaselinePins $j.baseline
   # Verify both original ACL fingerprints BEFORE replacing the first entrypoint.
   foreach($e in $script:R17Entrypoints){
    $expected=if($e.backup -ceq 'worker.ps1'){$j.workerAcl}else{$j.uiAcl}
@@ -163,7 +191,7 @@ function Switch-R17FlatMigrationFixture([string]$Root,[ValidateSet('worker','bot
   }
   foreach($e in $script:R17Entrypoints){
    $expected=if($e.backup -ceq 'worker.ps1'){$j.workerAcl}else{$j.uiAcl}
-   Set-R17MigrationFixtureEntry $Root $e (Join-Path $script:R17LayoutSource $e.candidate) $script:R17FlatPins[$e.path] $e.newHash $expected
+   Set-R17MigrationFixtureEntry $Root $e (Join-Path $script:R17LayoutSource $e.candidate) $pins[$e.path] $e.newHash $expected
    if($StopAfter -ceq 'worker'){return 'INTERRUPTED_AFTER_FIRST_ENTRY'}
   }
   # A changed entrypoint is not readiness. Keep the journal until actual runtime verification.
@@ -173,17 +201,17 @@ function Switch-R17FlatMigrationFixture([string]$Root,[ValidateSet('worker','bot
 function Restore-R17FlatMigrationFixture([string]$Root){
  $lock=Enter-R17FlatMigrationLock $Root
  try{
-  $j=Read-R17FlatMigrationJournal $Root
+  $j=Read-R17FlatMigrationJournal $Root;$pins=Get-R17FlatBaselinePins $j.baseline
   $backup=Join-Path $Root 'MigrationBackup';$journal=Join-Path $Root 'migration-journal.json';$recovered=Join-Path $Root 'migration-recovered.json'
   if(Test-Path -LiteralPath $recovered){throw 'Conflicting recovery journal.'}
   # Validate the entire known original code set AND both backups before any restoration.
   foreach($row in @(Get-R17FlatFixtureInventory $Root)){
    $e=@($script:R17Entrypoints|Where-Object {$_.path -ceq $row.path})
-   if($row.hash -cne $row.expected -and ($e.Count -ne 1 -or $row.hash -cne $e[0].newHash)){throw 'Unknown installed code; manual review required.'}
+   if($row.hash -cne $pins[$row.path] -and ($e.Count -ne 1 -or $row.hash -cne $e[0].newHash)){throw 'Unknown installed code; manual review required.'}
   }
   foreach($e in $script:R17Entrypoints){
    $source=Join-Path $backup $e.backup;Assert-R17LayoutPlain $source $Root
-   if((Get-R17LayoutDigest $source) -cne $script:R17FlatPins[$e.path]){throw 'Invalid rollback backup; no restoration attempted.'}
+   if((Get-R17LayoutDigest $source) -cne $pins[$e.path]){throw 'Invalid rollback backup; no restoration attempted.'}
    $expected=if($e.backup -ceq 'worker.ps1'){$j.workerAcl}else{$j.uiAcl}
    if((Get-R17MigrationAclView (Join-Path $Root $e.path)).digest -cne $expected){throw 'Unknown entrypoint ACL; no restoration attempted.'}
   }
@@ -191,10 +219,10 @@ function Restore-R17FlatMigrationFixture([string]$Root){
    $destination=Join-Path $Root $e.path
    $expected=if($e.backup -ceq 'worker.ps1'){$j.workerAcl}else{$j.uiAcl}
    if((Get-R17LayoutDigest $destination) -ceq $e.newHash){
-    Set-R17MigrationFixtureEntry $Root $e (Join-Path $backup $e.backup) $e.newHash $script:R17FlatPins[$e.path] $expected
+    Set-R17MigrationFixtureEntry $Root $e (Join-Path $backup $e.backup) $e.newHash $pins[$e.path] $expected
    }else{Repair-R17MigrationAcl $Root $destination $expected}
   }
-  Assert-R17FlatFixtureBaseline $Root
+  Assert-R17FlatFixtureBaseline $Root $j.baseline
   # Keep inert side-by-side staging and previous backup for inspection, not auto retry.
   [IO.File]::Move($journal,$recovered)
   return 'FLAT_CODE_RESTORED'

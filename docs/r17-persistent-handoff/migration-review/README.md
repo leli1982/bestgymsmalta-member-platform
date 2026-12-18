@@ -32,3 +32,13 @@ for each entrypoint. Recovery validates both ACLs before writing, rejects
 unknown explicit permissions, and removes only exact inherited duplicate
 rules. It verifies owner/group, inherited rules and absence of explicit
 duplicates, rather than comparing the cosmetic SDDL auto-inherited flag.
+
+The actual Windows R2 executable embeds CRLF script bytes (with original BOM
+where present), whereas most repository scripts use LF. Two complete exact
+baseline profiles are pinned, source and installer. The latter was extracted
+from the R2 executable SHA-256
+b5f28015fa896269ff51668dcddc96f3ddd61380548a0eebb0518d83ae51b01d.
+The chosen complete profile is journaled for exact rollback; a mixture or
+local patch is not automatically trusted. A fixture reconstructs the embedded
+bytes and checks every hash before migration. No normalization is done on any
+installed inventory.
