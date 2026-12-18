@@ -1,0 +1,23 @@
+name: R17 gate-aware source integration
+on:
+  push:
+    branches: [test/r17-gate-aware-payload]
+    paths:
+      - 'docs/r17-persistent-handoff/gate-aware-review/**'
+      - '.github/workflows/r17-gate-aware-payload.yml'
+      - 'docs/r17-persistent-handoff/versioned-layout/**'
+      - 'docs/r17-persistent-handoff/maintenance-barrier/MaintenanceBarrier.ps1'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Preserve exact checkout bytes
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Verify the new gate-aware pinned payload integration
+        shell: powershell
+        run: ./docs/r17-persistent-handoff/gate-aware-review/Test-GateAwarePayload.ps1
