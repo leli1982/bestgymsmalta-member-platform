@@ -3,6 +3,7 @@
 # No installed task/URI changes, worker/kiosk execution, or attendance.
 Set-StrictMode -Version Latest
 . (Join-Path (Split-Path -Parent $PSScriptRoot) 'versioned-layout\InstallLayout.ps1')
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'versioned-layout\payload\ActivityAdmission.ps1')
 function Get-R17BarrierPaths([string]$Root) {
  Assert-R17SplitFixture $Root
  $gate=Join-Path (Join-Path $Root 'UI') 'MaintenanceGate'
@@ -30,20 +31,9 @@ function Enter-R17BarrierCoordinator([string]$Root) {
  return [IO.FileStream]::new($p.coordinator,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
 }
 function Enter-R17FixtureActivity([string]$Root) {
- # Future gate-aware UI must hold this for its entire life and the worker
- # must hold it for each complete in-flight operation, including cleanup.
- # The legacy flat UI/worker DO NOT participate and cannot use this proof.
- $p=Assert-R17BarrierFixture $Root
- if(Test-Path -LiteralPath $p.request -ErrorAction Stop){throw 'Maintenance pending; no new activity.'}
- $lease=$null
- try{
-  $lease=[IO.FileStream]::new($p.activity,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
-  # Close the admission race: if publication happened meanwhile, decline.
-  # If publication occurs after this check, the exclusive drain waits for us.
-  if(Test-Path -LiteralPath $p.request -ErrorAction Stop){throw 'Maintenance pending; no new activity.'}
-  $result=$lease;$lease=$null
-  return $result
- }finally{if($null -ne $lease){$lease.Dispose()}}
+ $null=Assert-R17BarrierFixture $Root
+ # Both future payloads and this fixture use the exact same admission source.
+ return (Open-R17AdmissionLease (Join-Path $Root 'UI'))
 }
 function Read-R17BarrierRequest([string]$Root) {
  $p=Assert-R17BarrierFixture $Root
