@@ -40,7 +40,7 @@ $script:R17Entrypoints=@(
  @{path='PersistentHandoffWorker.ps1';backup='worker.ps1';candidate='WorkerDispatch.ps1';newHash='bcd3f423ef247d93f45bb8d09b2d26548d4a8fb93aa050addc0773f97abf0556'},
  @{path='UI/Client.ps1';backup='client.ps1';candidate='ClientDispatch.ps1';newHash='67d481411ba341cedab29e261c9cc73038fed598db497ef97c3f15ff31bc3a73'}
 )
-$script:R17ResolverPin='76e226b6bdfaa59ec36036cd351f67ec9aa12c5e7578b51d2d6b1f3c2baee4e6'
+$script:R17ResolverPin='29b9d68a57725ea369b392f09080b2eb68341784b3a0597db825e0836c4ee949'
 function Get-R17FlatFixtureInventory([string]$Root){
  Assert-R17SplitFixture $Root
  $marker=Join-Path $Root 'synthetic-handoff-install.txt';Assert-R17LayoutPlain $marker $Root
