@@ -1,0 +1,21 @@
+name: R17 maintenance barrier integration
+on:
+  push:
+    branches: [test/r17-maintenance-barrier]
+    paths:
+      - 'docs/r17-persistent-handoff/maintenance-barrier/**'
+      - '.github/workflows/r17-maintenance-barrier.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Preserve exact checkout bytes
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Verify new cross-process drain and split selection
+        shell: powershell
+        run: ./docs/r17-persistent-handoff/maintenance-barrier/Test-MaintenanceBarrier.ps1
