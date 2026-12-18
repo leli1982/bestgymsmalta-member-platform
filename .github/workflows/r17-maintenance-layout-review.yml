@@ -1,0 +1,15 @@
+name: R17 maintenance layout review
+on:
+  push:
+    branches: [test/r17-maintenance-layout-review]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test release store with harmless fixtures
+        shell: powershell
+        run: ./docs/r17-persistent-handoff/maintenance-review/Test-ReleaseStore.ps1
