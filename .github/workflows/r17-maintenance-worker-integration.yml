@@ -1,0 +1,18 @@
+name: R17 maintenance worker integration
+on:
+  push:
+    branches: [test/r17-maintenance-worker-integration]
+    paths:
+      - 'docs/r17-persistent-handoff/maintenance-integration/**'
+      - '.github/workflows/r17-maintenance-worker-integration.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test disposable Local Service worker lifecycle
+        shell: powershell
+        run: ./docs/r17-persistent-handoff/maintenance-integration/Test-Maintenance.ps1
