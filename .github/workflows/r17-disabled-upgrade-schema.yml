@@ -1,0 +1,74 @@
+name: R17 disabled upgrade schema rehearsal
+on:
+  push:
+    branches:
+      - test/r17-disabled-upgrade-rehearsal
+    paths:
+      - '.github/workflows/r17-disabled-upgrade-schema.yml'
+permissions:
+  contents: read
+jobs:
+  schema-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-schema-rehearsal-only
+          POSTGRES_DB: rehearsal
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d rehearsal"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '15432'
+      PGUSER: postgres
+      PGPASSWORD: local-schema-rehearsal-only
+      PGDATABASE: rehearsal
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate source-only upgrade and transaction rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+          step=source-integrity
+          fail() { echo "::error::Schema-only rehearsal failed at $step (SQL output withheld)."; exit 1; }
+          trap 'fail' ERR
+          original=docs/hu20-physical-review/encrypted-transaction-candidate.sql
+          review=docs/r17-persistent-handoff/transaction-correction-review/upgrade-review/disabled-upgrade.review.sql
+          test "$(sha256sum "$original" | cut -d' ' -f1)" = da07380eb45e4e4d707d03bd3ead56674d61d38fe38035821a1e74541a8014d7
+          test "$(sha256sum "$review" | cut -d' ' -f1)" = 8df8ae0964511b9008f8ce0859dbf3e540b59a49c9b56beaaa1340c9cc33e0b3
+          step=postgres-version
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SHOW server_version_num" 2>"$log")" = 170006
+          step=disposable-schema-setup
+          psql -X -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN;' >"$log" 2>&1
+          # Create only the disabled source schema. No punch, recognition, enrollment,
+          # credential, biometric, or other application routine is invoked.
+          psql -X -v ON_ERROR_STOP=1 -f "$original" >"$log" 2>&1
+          snapshot() {
+            psql -XAt -v ON_ERROR_STOP=1 -c "SELECT pg_catalog.md5(pg_catalog.string_agg(p.proname::text || ':' || p.prosrc, '|' ORDER BY p.proname, p.pronargs)) FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='bgm_hu20_encrypted_review';" 2>"$log"
+          }
+          step=before-catalog
+          before=$(snapshot)
+          test -n "$before"
+          step=rollback-only-upgrade
+          # The reviewed script has a stopped-gate/empty-state precondition and
+          # postcondition, ends in ROLLBACK and invokes no application routines.
+          psql -X -v ON_ERROR_STOP=1 -f "$review" >"$log" 2>&1
+          grep -qx ROLLBACK "$log"
+          step=after-catalog
+          after=$(snapshot)
+          test "$before" = "$after"
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT (SELECT count(*)=17 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='bgm_hu20_encrypted_review') AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='bgm_hu20_encrypted_review' AND table_name='recognitions' AND column_name IN ('issued_at','session_id')) AND (SELECT count(*)=1 AND coalesce(bool_and(NOT enabled),false) FROM bgm_hu20_encrypted_review.control) AND NOT EXISTS (SELECT 1 FROM bgm_hu20_encrypted_review.recognitions) AND NOT EXISTS (SELECT 1 FROM bgm_hu20_encrypted_review.aliases);" 2>"$log")" = t
+          echo 'PASS: PostgreSQL 17.6 disabled schema-only upgrade, pre/post guards, and rollback to identical routine-body catalog.'
+          echo 'No application routine was executed. No protected data or real credentials supplied. Not operational acceptance.'
