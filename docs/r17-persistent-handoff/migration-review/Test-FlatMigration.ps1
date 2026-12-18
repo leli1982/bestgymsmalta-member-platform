@@ -30,7 +30,7 @@ function New-FlatFixture {
  }
  $sentinels=@('State/existing-state.txt','r17-service-config.json','r17-service-credentials.dpapi')
  $hashes=@{};foreach($s in $sentinels){$p=Join-Path $root $s;Write-Text $p "dummy sentinel $s";$hashes[$s]=Get-R17LayoutDigest $p}
- return [pscustomobject]@{root=$root;sentinels=$hashes;workerAcl=(Get-Acl (Join-Path $root 'PersistentHandoffWorker.ps1')).Sddl;uiAcl=(Get-Acl (Join-Path $public 'Client.ps1')).Sddl}
+ return [pscustomobject]@{root=$root;sentinels=$hashes;workerAcl=(Get-R17MigrationAclView (Join-Path $root 'PersistentHandoffWorker.ps1')).digest;uiAcl=(Get-R17MigrationAclView (Join-Path $public 'Client.ps1')).digest}
 }
 function Test-FixtureIdentity($Fixture){
  foreach($p in $Fixture.sentinels.Keys){if((Get-R17LayoutDigest (Join-Path $Fixture.root $p)) -cne $Fixture.sentinels[$p]){return $false}}
@@ -38,10 +38,9 @@ function Test-FixtureIdentity($Fixture){
 }
 function Test-FlatBaseline([string]$Root){try{Assert-R17FlatFixtureBaseline $Root;return $true}catch{return $false}}
 function Test-EntrypointAcls($Fixture){
- $w=(Get-Acl (Join-Path $Fixture.root 'PersistentHandoffWorker.ps1')).Sddl;$u=(Get-Acl (Join-Path $Fixture.root 'UI\Client.ps1')).Sddl
- if($w -cne $Fixture.workerAcl){Write-Host ('Fixture worker ACL before: '+$Fixture.workerAcl);Write-Host ('Fixture worker ACL after: '+$w)}
- if($u -cne $Fixture.uiAcl){Write-Host ('Fixture UI ACL before: '+$Fixture.uiAcl);Write-Host ('Fixture UI ACL after: '+$u)}
- return ($w -ceq $Fixture.workerAcl -and $u -ceq $Fixture.uiAcl)
+ $w=Get-R17MigrationAclView (Join-Path $Fixture.root 'PersistentHandoffWorker.ps1')
+ $u=Get-R17MigrationAclView (Join-Path $Fixture.root 'UI\Client.ps1')
+ return ($w.digest -ceq $Fixture.workerAcl -and $u.digest -ceq $Fixture.uiAcl -and $w.explicitCount -eq 0 -and $u.explicitCount -eq 0)
 }
 try{
  $a=New-FlatFixture
@@ -89,6 +88,16 @@ try{
  $e=New-FlatFixture;$null=Prepare-R17FlatMigrationFixture $e.root
  $status=Restore-R17FlatMigrationFixture $e.root
  Check 'interruption before first replacement leaves original flat installation intact' {$status -ceq 'FLAT_CODE_RESTORED' -and (Test-FlatBaseline $e.root) -and (Test-FixtureIdentity $e)}
+ $f=New-FlatFixture;$null=Prepare-R17FlatMigrationFixture $f.root
+ # Inject interruption after the raw Windows ReplaceFile, before ACL repair.
+ $dest=Join-Path $f.root 'PersistentHandoffWorker.ps1';$temp=Join-Path $f.root 'interruption-fixture.tmp'
+ [IO.File]::Copy((Join-Path $script:R17LayoutSource 'WorkerDispatch.ps1'),$temp,$false)
+ [IO.File]::Replace($temp,$dest,[NullString]::Value)
+ $view=Get-R17MigrationAclView $dest
+ Check 'raw interrupted replacement retains recognizable inherited ACL fingerprint' {$view.digest -ceq $f.workerAcl}
+ $status=Restore-R17FlatMigrationFixture $f.root
+ Check 'journal recovers interruption before ACL normalization and removes duplicate explicit rules' {$status -ceq 'FLAT_CODE_RESTORED' -and (Test-FlatBaseline $f.root) -and (Test-EntrypointAcls $f) -and (Test-FixtureIdentity $f)}
+
 }finally{
  foreach($r in $script:roots){if(Test-Path -LiteralPath $r){Assert-R17SplitFixture $r;Remove-Item -LiteralPath $r -Recurse -Force}}
 }

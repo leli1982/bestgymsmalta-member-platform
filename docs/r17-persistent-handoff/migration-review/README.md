@@ -25,3 +25,10 @@ switch is NOT runtime success, so no successful migration commit is possible
 here. Existing R17 R1/R2 and V11.1 are unchanged. Staged data and backups
 remain inert after fixture rollback; do not silently retry. No fingerprint
 capture or secure attendance transaction is authorized by these checks.
+
+Windows ReplaceFile can materialize inherited ACEs as explicit duplicates.
+The journal now records the original owner/group and inherited-rule digest
+for each entrypoint. Recovery validates both ACLs before writing, rejects
+unknown explicit permissions, and removes only exact inherited duplicate
+rules. It verifies owner/group, inherited rules and absence of explicit
+duplicates, rather than comparing the cosmetic SDDL auto-inherited flag.
