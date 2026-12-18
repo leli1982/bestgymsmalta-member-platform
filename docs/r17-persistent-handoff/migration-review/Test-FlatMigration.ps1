@@ -1,0 +1,93 @@
+#Requires -Version 5.1
+$ErrorActionPreference='Stop'
+. "$PSScriptRoot\MigrateFlatLayout.ps1"
+$script:passed=0;$script:roots=@()
+function Check([string]$Name,[scriptblock]$Test){
+ if(-not (& $Test)){throw "FAIL: $Name"}
+ $script:passed++;Write-Host "PASS: $Name"
+}
+function Reject([string]$Name,[scriptblock]$Test){
+ $failed=$false;try{$null=& $Test}catch{$failed=$true}
+ if(-not $failed){throw "Unexpected acceptance: $Name"}
+ $script:passed++;Write-Host "PASS: $Name"
+}
+function Write-Text([string]$Path,[string]$Value){[IO.File]::WriteAllText($Path,$Value,[Text.UTF8Encoding]::new($false))}
+function New-FlatFixture {
+ $root=Join-Path ([IO.Path]::GetTempPath()) ('BGM-R17-SPLIT-LAYOUT-FIXTURE-'+[Guid]::NewGuid().ToString('N'))
+ $acl=[Security.AccessControl.DirectorySecurity]::new()
+ $acl.SetSecurityDescriptorSddlForm('O:BAG:BAD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;GRGX;;;LS)')
+ $null=[IO.Directory]::CreateDirectory($root,$acl);$script:roots+=@($root)
+ Write-Text (Join-Path $root 'fixture.txt') 'BGM-R17-SPLIT-LAYOUT-FIXTURE-V1'
+ Write-Text (Join-Path $root 'synthetic-handoff-install.txt') 'BGM-R17-PERSISTENT-SYNTHETIC-HANDOFF-V1'
+ $public=Join-Path $root 'UI';$null=[IO.Directory]::CreateDirectory($public)
+ $ua=Get-Acl -LiteralPath $public
+ $ua.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-5-4'),[Security.AccessControl.FileSystemRights]::ReadAndExecute,[Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit',[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow))
+ Set-Acl -LiteralPath $public -AclObject $ua
+ $null=[IO.Directory]::CreateDirectory((Join-Path $root 'State'))
+ foreach($n in $script:R17FlatPins.Keys){
+  $src=Join-Path $script:R17FlatSource $n;if((Get-R17LayoutDigest $src) -cne $script:R17FlatPins[$n]){throw 'Original source pin mismatch.'}
+  [IO.File]::Copy($src,(Join-Path $root $n),$false)
+ }
+ $sentinels=@('State/existing-state.txt','r17-service-config.json','r17-service-credentials.dpapi')
+ $hashes=@{};foreach($s in $sentinels){$p=Join-Path $root $s;Write-Text $p "dummy sentinel $s";$hashes[$s]=Get-R17LayoutDigest $p}
+ return [pscustomobject]@{root=$root;sentinels=$hashes;workerAcl=(Get-Acl (Join-Path $root 'PersistentHandoffWorker.ps1')).Sddl;uiAcl=(Get-Acl (Join-Path $public 'Client.ps1')).Sddl}
+}
+function Test-FixtureIdentity($Fixture){
+ foreach($p in $Fixture.sentinels.Keys){if((Get-R17LayoutDigest (Join-Path $Fixture.root $p)) -cne $Fixture.sentinels[$p]){return $false}}
+ return $true
+}
+function Test-FlatBaseline([string]$Root){try{Assert-R17FlatFixtureBaseline $Root;return $true}catch{return $false}}
+function Test-EntrypointAcls($Fixture){
+ return ((Get-Acl (Join-Path $Fixture.root 'PersistentHandoffWorker.ps1')).Sddl -ceq $Fixture.workerAcl -and (Get-Acl (Join-Path $Fixture.root 'UI\Client.ps1')).Sddl -ceq $Fixture.uiAcl)
+}
+try{
+ $a=New-FlatFixture
+ Check 'exact ten original R2 source files recognized before migration' {(Get-R17FlatFixtureInventory $a.root).Count -eq 10 -and (Test-FlatBaseline $a.root)}
+ $digest=Prepare-R17FlatMigrationFixture $a.root
+ Check 'prepared code store and durable journal do not overwrite any original entry point' {
+  (Test-FlatBaseline $a.root) -and (Read-R17FlatMigrationJournal $a.root).candidate -ceq $digest -and (Resolve-R17VersionedWorker $a.root).digest -ceq $digest -and (Test-FixtureIdentity $a)
+ }
+ Reject 'prepared migration rejects unintended retry' {Prepare-R17FlatMigrationFixture $a.root}
+ $status=Switch-R17FlatMigrationFixture $a.root 'worker'
+ Check 'interruption after worker replacement leaves original UI and durable recovery journal' {
+  $status -ceq 'INTERRUPTED_AFTER_FIRST_ENTRY' -and (Get-R17LayoutDigest (Join-Path $a.root 'PersistentHandoffWorker.ps1')) -ceq $script:R17Entrypoints[0].newHash -and
+  (Get-R17LayoutDigest (Join-Path $a.root 'UI\Client.ps1')) -ceq $script:R17FlatPins['UI/Client.ps1'] -and (Test-Path (Join-Path $a.root 'migration-journal.json'))
+ }
+ Reject 'mixed entrypoint state cannot be retried as clean migration' {Switch-R17FlatMigrationFixture $a.root}
+ $status=Restore-R17FlatMigrationFixture $a.root
+ Check 'interrupted migration restores exact original flat code, ACLs and registration' {
+  $status -ceq 'FLAT_CODE_RESTORED' -and (Test-FlatBaseline $a.root) -and (Test-EntrypointAcls $a) -and (Test-FixtureIdentity $a) -and (Test-Path (Join-Path $a.root 'migration-recovered.json'))
+ }
+ $b=New-FlatFixture;$null=Prepare-R17FlatMigrationFixture $b.root
+ $status=Switch-R17FlatMigrationFixture $b.root
+ Check 'both stable entrypoints switch to exact locked source while retaining journal' {
+  $status -ceq 'SWITCHED_REVIEW_ONLY' -and (Test-EntrypointAcls $b) -and (Test-FixtureIdentity $b) -and
+  (Get-R17LayoutDigest (Join-Path $b.root 'PersistentHandoffWorker.ps1')) -ceq $script:R17Entrypoints[0].newHash -and
+  (Get-R17LayoutDigest (Join-Path $b.root 'UI\Client.ps1')) -ceq $script:R17Entrypoints[1].newHash -and (Test-Path (Join-Path $b.root 'migration-journal.json'))
+ }
+ $status=Restore-R17FlatMigrationFixture $b.root
+ Check 'unconfirmed post-switch state restores both original entrypoints without runtime start' {$status -ceq 'FLAT_CODE_RESTORED' -and (Test-FlatBaseline $b.root) -and (Test-EntrypointAcls $b) -and (Test-FixtureIdentity $b)}
+ $c=New-FlatFixture
+ Write-Text (Join-Path $c.root 'PersistentHandoffWorker.ps1') 'unknown patched flat fixture'
+ Reject 'unknown original source inventory refuses migration' {Prepare-R17FlatMigrationFixture $c.root}
+ Check 'unknown inventory refusal does not stage or change registration' {-not(Test-Path (Join-Path $c.root 'MigrationBackup')) -and -not(Test-Path (Join-Path $c.root 'migration-journal.json')) -and (Test-FixtureIdentity $c)}
+ $d=New-FlatFixture;$null=Prepare-R17FlatMigrationFixture $d.root;$null=Switch-R17FlatMigrationFixture $d.root
+ $backupFile=Join-Path $d.root 'MigrationBackup\client.ps1';$original=[IO.File]::ReadAllBytes($backupFile)
+ try{
+  Write-Text $backupFile 'corrupt backup'
+  Reject 'corrupt second backup blocks any rollback write' {Restore-R17FlatMigrationFixture $d.root}
+  Check 'invalid backup preserves both changed entrypoints and recovery journal' {
+   (Get-R17LayoutDigest (Join-Path $d.root 'PersistentHandoffWorker.ps1')) -ceq $script:R17Entrypoints[0].newHash -and
+   (Get-R17LayoutDigest (Join-Path $d.root 'UI\Client.ps1')) -ceq $script:R17Entrypoints[1].newHash -and (Test-Path (Join-Path $d.root 'migration-journal.json'))
+  }
+ }finally{[IO.File]::WriteAllBytes($backupFile,$original)}
+ $null=Restore-R17FlatMigrationFixture $d.root
+ Check 'verified backup recovery restores exact flat layout' {(Test-FlatBaseline $d.root) -and (Test-FixtureIdentity $d)}
+ $e=New-FlatFixture;$null=Prepare-R17FlatMigrationFixture $e.root
+ $status=Restore-R17FlatMigrationFixture $e.root
+ Check 'interruption before first replacement leaves original flat installation intact' {$status -ceq 'FLAT_CODE_RESTORED' -and (Test-FlatBaseline $e.root) -and (Test-FixtureIdentity $e)}
+}finally{
+ foreach($r in $script:roots){if(Test-Path -LiteralPath $r){Assert-R17SplitFixture $r;Remove-Item -LiteralPath $r -Recurse -Force}}
+}
+foreach($r in $script:roots){if(Test-Path -LiteralPath $r){throw 'Fixture cleanup incomplete.'}}
+Write-Host "RESULT: $script:passed flat migration integration checks passed. Actual pinned sources, no runtime, network, reader, real credentials or attendance."

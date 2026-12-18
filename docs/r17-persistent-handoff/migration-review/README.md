@@ -1,0 +1,27 @@
+# Flat R2 installation to split-layout migration review
+
+The previous source layout was flat. The exact R2 original files are now pinned
+in a migration coordinator: unknown (including locally patched) inventory must
+be inspected, not silently overwritten. New release code and both stable
+resolver files are staged separately. Old entrypoints are backed up and a
+durable journal is published before either entrypoint is atomically replaced.
+Both new entrypoints remain locked; the old source is never executed in this
+test. Recovery validates both backups and every original code hash before the
+first rollback write; an uncertain or unknown state retains the journal.
+
+This test uses copies of actual R2 source in disposable roots, with dummy
+registration / vault / State sentinel files and existing root/interactive UI
+ACL format. It injects interruption before switching, after the first entry,
+and after both entries are replaced; rejects stale/unknown inventory and
+corrupted backups, verifies restoration and ACL preservation. It neither
+starts a worker nor changes any real installed task, URI, database, or reader.
+
+For actual migration, require exact sanitized inventory of the installed
+patched source, separate publisher trust, an authenticated stopped-terminal
+scope, verified task ownership/quiescence and temporary prevention of UI
+launches. Integrate the prior Local Service lifecycle recovery and require
+actual fresh authenticated readiness before committing. A successful file
+switch is NOT runtime success, so no successful migration commit is possible
+here. Existing R17 R1/R2 and V11.1 are unchanged. Staged data and backups
+remain inert after fixture rollback; do not silently retry. No fingerprint
+capture or secure attendance transaction is authorized by these checks.

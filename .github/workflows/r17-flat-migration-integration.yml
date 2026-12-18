@@ -1,0 +1,21 @@
+name: R17 flat migration integration
+on:
+  push:
+    branches: [test/r17-flat-migration-integration]
+    paths:
+      - 'docs/r17-persistent-handoff/migration-review/**'
+      - '.github/workflows/r17-flat-migration-integration.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Preserve exact checkout bytes
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Verify actual R2 flat source migration and recovery
+        shell: powershell
+        run: ./docs/r17-persistent-handoff/migration-review/Test-FlatMigration.ps1
