@@ -10,9 +10,11 @@ $script:R17LayoutSourcePins=@(
  @{side='private';path='Preview.ps1';source='../windows/Preview.ps1';sha256='518df1f17ff3cea1018d6c62d1d569e277afe1a1b63dd2014bb8c0b7f83601d5'},
  @{side='private';path='Provisioning.ps1';source='../windows/Provisioning.ps1';sha256='dae8614e12dee76d24964d3c42fc6940d994bfdb550018ecba7344f8f150d3a0'},
  @{side='private';path='Vault.ps1';source='payload/Vault.ps1';sha256='9d616612a8563f3814145d9638ff85a08435a6579379313ae59be92a14c6c097'},
- @{side='private';path='PersistentHandoffWorker.ps1';source='payload/PersistentHandoffWorker.ps1';sha256='7ac386eb000fdbde7d6b96e6c98b53041ce0e7240c933f4dfef5cec2f4b2add5'},
+ @{side='private';path='PersistentHandoffWorker.ps1';source='payload/PersistentHandoffWorker.ps1';sha256='6655a6cbe57ee74ce806359c4a9a7394e3b144f5e3b3fe6aaea4eb205625a556'},
  @{side='private';path='Pipe.cs';source='../windows/Pipe.cs';sha256='5b2b86d794358ded52e4d8c4d7facc436720a80b684b099ff77cc811ae748197'},
- @{side='public';path='Client.ps1';source='../windows/UI/Client.ps1';sha256='76ac441eb0e832517ff7477440223b1fbcd138a375fe9e8da170db201aa795ee'},
+ @{side='private';path='ActivityAdmission.ps1';source='payload/ActivityAdmission.ps1';sha256='d553d6f14afcbd0bd943c7bdaee857875fe1080bf3692fd74375531be2a31590'},
+ @{side='public';path='Client.ps1';source='payload/Client.ps1';sha256='1e5d89f72edcedc78515c57d6cc59889150c297f93bb0e912ade58da0eeb2b37'},
+ @{side='public';path='ActivityAdmission.ps1';source='payload/ActivityAdmission.ps1';sha256='d553d6f14afcbd0bd943c7bdaee857875fe1080bf3692fd74375531be2a31590'},
  @{side='public';path='Pipe.cs';source='../windows/UI/Pipe.cs';sha256='5b2b86d794358ded52e4d8c4d7facc436720a80b684b099ff77cc811ae748197'},
  @{side='public';path='Hu20-KioskDisplay.ps1';source='../windows/UI/Hu20-KioskDisplay.ps1';sha256='f41ee71b33297d6aa09df0845f0cdf878a2eee259447044e9f552b72217701d7'}
 )
