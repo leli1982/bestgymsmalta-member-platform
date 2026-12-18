@@ -38,7 +38,10 @@ function Test-FixtureIdentity($Fixture){
 }
 function Test-FlatBaseline([string]$Root){try{Assert-R17FlatFixtureBaseline $Root;return $true}catch{return $false}}
 function Test-EntrypointAcls($Fixture){
- return ((Get-Acl (Join-Path $Fixture.root 'PersistentHandoffWorker.ps1')).Sddl -ceq $Fixture.workerAcl -and (Get-Acl (Join-Path $Fixture.root 'UI\Client.ps1')).Sddl -ceq $Fixture.uiAcl)
+ $w=(Get-Acl (Join-Path $Fixture.root 'PersistentHandoffWorker.ps1')).Sddl;$u=(Get-Acl (Join-Path $Fixture.root 'UI\Client.ps1')).Sddl
+ if($w -cne $Fixture.workerAcl){Write-Host ('Fixture worker ACL before: '+$Fixture.workerAcl);Write-Host ('Fixture worker ACL after: '+$w)}
+ if($u -cne $Fixture.uiAcl){Write-Host ('Fixture UI ACL before: '+$Fixture.uiAcl);Write-Host ('Fixture UI ACL after: '+$u)}
+ return ($w -ceq $Fixture.workerAcl -and $u -ceq $Fixture.uiAcl)
 }
 try{
  $a=New-FlatFixture
