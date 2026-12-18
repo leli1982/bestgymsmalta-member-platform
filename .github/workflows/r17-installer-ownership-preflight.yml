@@ -1,0 +1,21 @@
+name: R17 installed ownership preflight
+on:
+  push:
+    branches: [test/r17-installer-ownership-preflight]
+    paths:
+      - 'docs/r17-persistent-handoff/installer-ownership/**'
+      - '.github/workflows/r17-installer-ownership-preflight.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Preserve exact checkout bytes
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Verify new task and protocol ownership checks
+        shell: powershell
+        run: ./docs/r17-persistent-handoff/installer-ownership/Test-InstalledOwnership.ps1
