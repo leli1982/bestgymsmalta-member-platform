@@ -36,9 +36,9 @@ try{
   $tokens=$null;$errors=$null;$null=[Management.Automation.Language.Parser]::ParseFile($file,[ref]$tokens,[ref]$errors);if($errors.Count){throw 'Dispatcher parse failure.'}
  }
  $a=Add-R17SplitSourceRelease $root '3.0.0'
- Check 'all ten actual R17 source files pinned, parsed and staged across isolated trees' {
+ Check 'all twelve pinned R17 source entries pinned, parsed and staged across isolated trees' {
   $p=Assert-R17LayoutSide $root $a private;$u=Assert-R17LayoutSide $public $a public
-  $p.manifest.files.Count -eq 10 -and $p.digest -ceq $u.digest -and -not(Test-Path (Join-Path $public 'active-release.json'))
+  $p.manifest.files.Count -eq 12 -and $p.digest -ceq $u.digest -and -not(Test-Path (Join-Path $public 'active-release.json'))
  }
  Set-R17SplitFixtureSelection $root $a $null
  $p=Resolve-R17VersionedWorker $root;$u=Resolve-R17VersionedUI $public
