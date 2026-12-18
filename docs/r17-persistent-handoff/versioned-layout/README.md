@@ -1,9 +1,10 @@
 # Versioned R17 installer layout source integration (review only)
 
 This is the actual R17 **synthetic-only** worker/UI code adapted to a versioned
-layout, not a physical or production installer. Eight unchanged source files are
-pinned to the previous consolidated R2 package and the two changed files
-(worker and vault module) are also pinned. The worker now distinguishes immutable
+layout, not a physical or production installer. This new gate-aware candidate
+pins seven unchanged R2 entries, three changed entries (worker, vault, UI client)
+and two identical copies of the shared admission module. Earlier ten-entry
+review evidence remains on its original branch. The worker distinguishes immutable
 code from the fixed protected machine identity/State root. The vault explicitly
 requires that identity root; it no longer assumes the vault is beside its script.
 
@@ -40,3 +41,7 @@ or create a new installable EXE based solely on these source checks.
 The previously blocked encrypted attendance transaction remains unverified.
 This work does not retry or bypass it, alter attendance gates or authorize
 biometric capture.
+
+## Maintenance admission payload integration (review only)
+
+Both payload halves now contain the same pinned ActivityAdmission.ps1. The direct staged client has an additional unconditional runtime lock, then would acquire a shared activity lease before its UI/pipe work and release it after cleanup. The worker retains its unconditional lock and has lease acquisition around startup verification and each connected operation, not idle listening. The fixture coordinator uses the identical admission implementation. Actual installed-root admission is also unconditionally locked. The original flat installation does not participate and cannot be inferred idle from this design. Future installer integration must initialize the protected gate before any launch, authenticate readiness without reopening admission, and establish recovery/legacy quiescence. No real runtime tested or authorized.
