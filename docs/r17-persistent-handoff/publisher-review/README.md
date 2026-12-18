@@ -1,0 +1,11 @@
+# R17 standalone installer publisher evidence review
+
+Read-only Windows EXE inspection, not signing or release. The verifier obtains the actual Windows Authenticode status while holding a read handle, checks the exact file SHA-256, records the full signer certificate's SHA-256 (DER), explicit code-signing EKU and timestamp certificate presence. Its policy comparison refuses missing/unknown pins, mismatched package digests, invalid status, catalog evidence, and missing purpose or timestamp. Windows PowerShell may prefer a catalog signature when both signatures exist; this review conservatively rejects a selected catalog result rather than treating it as standalone publisher evidence.
+
+Windows documentation: https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature and https://learn.microsoft.com/en-us/windows-hardware/drivers/install/authenticode.
+
+There is **no approved BGM signer pin or final package digest**. They must come from an independently trusted, authorized release policy (not from the package or a user-supplied observation). A matching certificate pin, timestamp presence and Windows Valid status are not a full release audit or guarantee of fresh online revocation checking. Actual integration must protect the verifier, policy and package path, verify the independently approved release manifest, recheck at use and establish actual signing/publisher acceptance. This module cannot authorize release, install, sign or launch anything. No certificate purchase, private key or self-signed trust-root installation.
+
+The CI positive fixture is an already-present Windows runner executable with a valid embedded signature; the observed pin is used solely to test the comparison, never to approve a BGM publisher. A deliberately modified copy is checked but never executed. No actual installed BGM root, task, URI, backend, attendance transaction or fingerprint access. Prior locked runtime unchanged.
+
+The independent encrypted attendance transaction verification remains blocked/unverified, not retried. Actual installed migration, readiness, trusted signing and explicit LIVE approval remain outstanding; no pilot activation.
