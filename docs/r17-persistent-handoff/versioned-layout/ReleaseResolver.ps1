@@ -2,8 +2,8 @@
 # Read/verify only. Same resolver may be used by worker and ordinary-user UI.
 # Public UI resolution touches only the UI subtree, never the machine credential store.
 Set-StrictMode -Version Latest
-$script:R17PrivatePaths=@('Transport.ps1','Startup.ps1','Preview.ps1','Provisioning.ps1','Vault.ps1','PersistentHandoffWorker.ps1','Pipe.cs')
-$script:R17PublicPaths=@('Client.ps1','Pipe.cs','Hu20-KioskDisplay.ps1')
+$script:R17PrivatePaths=@('Transport.ps1','Startup.ps1','Preview.ps1','Provisioning.ps1','Vault.ps1','PersistentHandoffWorker.ps1','Pipe.cs','ActivityAdmission.ps1')
+$script:R17PublicPaths=@('Client.ps1','Pipe.cs','Hu20-KioskDisplay.ps1','ActivityAdmission.ps1')
 function Assert-R17VersionedRuntime {throw 'Versioned R17 runtime remains release-locked.'}
 function Test-R17LayoutDigest($Value){return ($Value -is [string] -and $Value -cmatch '^[0-9a-f]{64}$')}
 function Get-R17LayoutDigest([string]$Path){return (Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()}
