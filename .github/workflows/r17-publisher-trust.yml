@@ -1,0 +1,18 @@
+name: R17 publisher evidence review
+on:
+  push:
+    branches: [test/r17-publisher-trust]
+    paths:
+      - 'docs/r17-persistent-handoff/publisher-review/**'
+      - '.github/workflows/r17-publisher-trust.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify local Windows publisher evidence checks
+        shell: powershell
+        run: ./docs/r17-persistent-handoff/publisher-review/Test-PublisherTrust.ps1
