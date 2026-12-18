@@ -1,0 +1,9 @@
+# R17 installed ownership preflight (read-only)
+
+This module is a new installer-side prerequisite for the actual flat-to-split migration. It binds the scheduled task to the known synthetic R17 startup contract and checks the exact machine protocol registration structure. It rejects foreign tasks (including V11.1), changes to bootstrap/action/identity/trigger/restart configuration, extra protocol handlers, and loaded per-user protocol overrides. It handles the exact trusted source and binary newline variants of the startup bootstrap. No installed code is executed.
+
+The Windows workflow exercises task metadata and a disposable registry subtree (not a registered URI) plus the absent-install path. It must not be used to inspect an actual installation. It does not repeat the prior successful tests.
+
+A positive ownership observation is **not** an authorization or proof of quiescence. It does not verify the full installed code inventory, publisher trust, registry ACLs, unloaded user profiles, direct UI launches, an idle worker/pipe, fresh authenticated readiness, or isolated backend closure. The returned migrationAllowed, quiescenceConfirmed and publisherTrustConfirmed flags are always false. A real integration must independently verify these requirements, provide a mutually exclusive drain/launch barrier, and bind it to the durable recovery journal before changing either entrypoint. Do not stop a potentially busy worker just because the task is owned. No task/URI mutation, State access, reader, attendance, deployment or release-lock modification is implemented or authorized here.
+
+The prior encrypted attendance transaction verification remains blocked and unverified. No retry or bypass; independent authorized sanitized evidence remains required before recognition/attendance activation.
