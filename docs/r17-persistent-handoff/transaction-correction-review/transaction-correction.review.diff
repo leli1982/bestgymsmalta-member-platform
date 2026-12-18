@@ -1,0 +1,90 @@
+--- a/docs/hu20-physical-review/encrypted-transaction-candidate.sql
++++ b/docs/hu20-physical-review/encrypted-transaction-candidate.sql
+@@ -38,6 +38,7 @@
+ create table bgm_hu20_encrypted_review.recognitions (
+  id uuid primary key default gen_random_uuid(), launch_id uuid not null references bgm_hu20_encrypted_review.launches(id),
+- terminal_id uuid not null, epoch uuid not null, expires_at timestamptz not null,
+- completed_at timestamptz, outcome text, event_id uuid,
++ terminal_id uuid not null, epoch uuid not null, issued_at timestamptz not null, expires_at timestamptz not null,
++ completed_at timestamptz, outcome text, event_id uuid, session_id uuid,
++ check(expires_at>issued_at and expires_at<=issued_at+interval '60 seconds'),
+  check((completed_at is null)=(outcome is null))
+ );
+@@ -178,12 +179,15 @@
+ end $$;
+ create function bgm_hu20_encrypted_review.begin_recognition(p_terminal uuid,p_hash text,p_launch uuid) returns jsonb language plpgsql security invoker set search_path=pg_catalog as $$
+-declare v_epoch uuid; deadline timestamptz; v_id uuid; roster jsonb;
+-begin
+- v_epoch:=bgm_hu20_encrypted_review.terminal(p_terminal,p_hash);
+- deadline:=least(bgm_hu20_encrypted_review.assert_launch(p_terminal,p_hash,p_launch),clock_timestamp()+interval '60 seconds');
++declare v_epoch uuid; launch_deadline timestamptz; v_issued timestamptz; v_return timestamptz; deadline timestamptz; v_id uuid; roster jsonb;
++begin
++ v_epoch:=bgm_hu20_encrypted_review.terminal(p_terminal,p_hash);
++ launch_deadline:=bgm_hu20_encrypted_review.assert_launch(p_terminal,p_hash,p_launch);
++ v_issued:=date_trunc('milliseconds',clock_timestamp());
++ deadline:=least(date_trunc('milliseconds',launch_deadline),v_issued+interval '60 seconds');
++ if deadline<=v_issued then raise exception 'Recognition unavailable'; end if;
+  if exists(select 1 from bgm_hu20_encrypted_review.recognitions r where r.terminal_id=p_terminal and r.completed_at is null and r.expires_at>clock_timestamp()) then raise exception 'Recognition already pending'; end if;
+  update bgm_hu20_encrypted_review.recognitions r set completed_at=clock_timestamp(),outcome='expired' where r.terminal_id=p_terminal and r.completed_at is null;
+  delete from bgm_hu20_encrypted_review.aliases a using bgm_hu20_encrypted_review.recognitions r where a.recognition_id=r.id and r.terminal_id=p_terminal and r.completed_at is not null;
+- insert into bgm_hu20_encrypted_review.recognitions(launch_id,terminal_id,epoch,expires_at) values(p_launch,p_terminal,v_epoch,deadline) returning id into v_id;
++ insert into bgm_hu20_encrypted_review.recognitions(launch_id,terminal_id,epoch,issued_at,expires_at) values(p_launch,p_terminal,v_epoch,v_issued,deadline) returning id into v_id;
+  insert into bgm_hu20_encrypted_review.aliases(recognition_id,credential_id,employee_id,digest)
+  select v_id,c.id,c.employee_id,c.digest from bgm_hu20_encrypted_review.credentials c
+@@ -195,5 +199,6 @@
+  select jsonb_agg(jsonb_build_object('alias',a.alias,'employeeId',a.employee_id,'credentialId',a.credential_id,'templateDigest',a.digest,'templateFormat','ANSI378','encryptedTemplate',c.payload) order by a.alias)
+  into roster from bgm_hu20_encrypted_review.aliases a join bgm_hu20_encrypted_review.credentials c on c.id=a.credential_id where a.recognition_id=v_id;
+- return jsonb_build_object('recognitionId',v_id,'expiresAt',to_char(deadline at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'rows',roster);
++ v_return:=clock_timestamp(); if v_return<v_issued or v_return>=deadline then raise exception 'Recognition unavailable'; end if;
++ return jsonb_build_object('recognitionId',v_id,'launchId',p_launch,'terminalId',p_terminal,'issuedAt',to_char(v_issued at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'expiresAt',to_char(deadline at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'rows',roster);
+ end $$;
+ create function bgm_hu20_encrypted_review.complete_recognition(p_terminal uuid,p_hash text,p_recognition uuid,p_result text,p_alias uuid) returns jsonb language plpgsql security invoker set search_path=pg_catalog as $$
+@@ -206,7 +211,8 @@
+  perform bgm_hu20_encrypted_review.assert_launch(p_terminal,p_hash,r.launch_id);
+  if p_result<>'one_match' then
+- update bgm_hu20_encrypted_review.recognitions q set completed_at=clock_timestamp(),outcome=p_result where q.id=r.id;
++ v_now:=clock_timestamp(); if v_now<r.issued_at or v_now>=r.expires_at then raise exception 'Recognition expired'; end if;
++ update bgm_hu20_encrypted_review.recognitions q set completed_at=v_now,outcome=p_result where q.id=r.id;
+  delete from bgm_hu20_encrypted_review.aliases a where a.recognition_id=r.id;
+- return jsonb_build_object('outcome',p_result,'attendanceRecorded',false,'generatedOnly',true);
++ return jsonb_build_object('recognitionId',r.id,'launchId',r.launch_id,'terminalId',r.terminal_id,'outcome',p_result,'attendanceRecorded',false,'generatedOnly',true,'completedAt',to_char(v_now at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
+  end if;
+  select a.employee_id into employee from bgm_hu20_encrypted_review.aliases a join bgm_hu20_encrypted_review.credentials c on c.id=a.credential_id and c.employee_id=a.employee_id
+@@ -215,11 +221,34 @@
+  if not found then raise exception 'Match denied'; end if;
+  perform bgm_hu20_encrypted_review.fixture(employee);
+- v_now:=clock_timestamp(); if v_now>=r.expires_at then raise exception 'Recognition expired'; end if;
++ v_now:=clock_timestamp(); if v_now<r.issued_at or v_now>=r.expires_at then raise exception 'Recognition expired'; end if;
+  select * into strict punch from public.bgm_staff_record_punch(p_employee_id=>employee,p_event_key=>'hu20-encrypted-review:'||r.id::text,p_source_timestamp=>v_now,p_source=>'terminal',p_terminal_id=>p_terminal);
+  if punch.outcome is null or punch.outcome not in ('clocked_in','clocked_out','duplicate_ignored') or punch.result_employee_id is distinct from employee
+  or (punch.outcome<>'duplicate_ignored' and (punch.result_gym_id is distinct from 'bgm-talqroqq' or punch.result_punch_event_id is null or punch.result_session_id is null)) then raise exception 'Attendance unconfirmed'; end if;
+- update bgm_hu20_encrypted_review.recognitions q set completed_at=v_now,outcome=punch.outcome,event_id=punch.result_punch_event_id where q.id=r.id;
++ update bgm_hu20_encrypted_review.recognitions q set completed_at=v_now,outcome=punch.outcome,event_id=punch.result_punch_event_id,session_id=punch.result_session_id where q.id=r.id;
+  delete from bgm_hu20_encrypted_review.aliases a where a.recognition_id=r.id;
+- return jsonb_build_object('outcome',punch.outcome,'attendanceRecorded',punch.outcome<>'duplicate_ignored','generatedOnly',true,'punchEventId',punch.result_punch_event_id,'sessionId',punch.result_session_id,'recordedAt',to_char(v_now at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
++ return jsonb_build_object('recognitionId',r.id,'launchId',r.launch_id,'terminalId',r.terminal_id,'outcome',punch.outcome,'attendanceRecorded',punch.outcome<>'duplicate_ignored','generatedOnly',true,'punchEventId',punch.result_punch_event_id,'sessionId',punch.result_session_id,'completedAt',to_char(v_now at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
++end $$;
++-- Review only: recover a previously committed completion receipt.
++-- The write gate and current terminal/launch authorization still apply.
++-- No new attendance or recognition state is created; unknown/expired operations fail closed.
++create function bgm_hu20_encrypted_review.reconcile_completion(p_terminal uuid,p_hash text,p_launch uuid,p_recognition uuid) returns jsonb language plpgsql security invoker set search_path=pg_catalog as $$
++declare v_epoch uuid; r bgm_hu20_encrypted_review.recognitions%rowtype; receipt jsonb;
++begin
++ v_epoch:=bgm_hu20_encrypted_review.terminal(p_terminal,p_hash);
++ perform bgm_hu20_encrypted_review.assert_launch(p_terminal,p_hash,p_launch);
++ select q.* into r from bgm_hu20_encrypted_review.recognitions q
++ where q.id=p_recognition and q.launch_id=p_launch and q.terminal_id=p_terminal and q.epoch=v_epoch for share;
++ if not found or r.completed_at is null or r.completed_at<r.issued_at or r.completed_at>=r.expires_at
++ or r.outcome is null or r.outcome not in ('no_match','ambiguous','cancelled','clocked_in','clocked_out','duplicate_ignored')
++ or (r.outcome in ('clocked_in','clocked_out') and (r.event_id is null or r.session_id is null))
++ or (r.outcome in ('no_match','ambiguous','cancelled') and (r.event_id is not null or r.session_id is not null))
++ then raise exception 'Recognition unavailable'; end if;
++ receipt:=jsonb_build_object('recognitionId',r.id,'launchId',r.launch_id,'terminalId',r.terminal_id,'outcome',r.outcome,
++ 'attendanceRecorded',r.outcome in ('clocked_in','clocked_out'),'generatedOnly',true,
++ 'completedAt',to_char(r.completed_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
++ if r.outcome in ('clocked_in','clocked_out','duplicate_ignored') then
++ receipt:=receipt||jsonb_build_object('punchEventId',r.event_id,'sessionId',r.session_id);
++ end if;
++ return receipt;
+ end $$;
+ -- Deny all application roles. These are owner-only review routines.
