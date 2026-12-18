@@ -1,0 +1,21 @@
+name: R17 versioned source layout integration
+on:
+  push:
+    branches: [test/r17-versioned-layout-integration]
+    paths:
+      - 'docs/r17-persistent-handoff/versioned-layout/**'
+      - '.github/workflows/r17-versioned-layout-integration.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Preserve exact checkout bytes
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Verify actual R17 private and public code layout
+        shell: powershell
+        run: ./docs/r17-persistent-handoff/versioned-layout/Test-SplitLayout.ps1
