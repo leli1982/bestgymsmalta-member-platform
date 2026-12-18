@@ -1,0 +1,11 @@
+# CP installed source inventory comparison — 18 December 2026
+
+User's read-only CP inventory supplied all ten code SHA-256 values and reported the isolated R17 scheduled task Running. No config, secret, ticket, fingerprint, or attendance data was requested.
+
+The exact R2 EXE SHA-256 b5f28015fa896269ff51668dcddc96f3ddd61380548a0eebb0518d83ae51b01d was independently verified before extracting its embedded ZIP; ZIP CRC passed. Every original file in the R2 embedded payload corresponds exactly to repository bytes or CRLF conversion preserving the original BOM. The CP inventory matches 8/10 exact embedded hashes, including corrected Startup.ps1, Preview.ps1, Provisioning.ps1, Vault.ps1, both Pipe.cs copies, UI/Client.ps1, and UI/Hu20-KioskDisplay.ps1. The two diagnostic-modified files are:
+- Transport.ps1: observed 5d66d918ff04f50ac995b4a453d7688a232dadec96f12967d6825fa77b4ca5dd; R2 original 8a2efc2d33325d991d5dd84f24f74bf99fd3bde93244ec2a56fb0449178e676b.
+- PersistentHandoffWorker.ps1: observed 387ab83b0944043e187b2600ab5e1039f5a51a34906206b3887d39698dc56415; R2 original f1f1a4ea63653221c5d3e6e5aefb4cb5eda2b920073598485dd0ed02cc8301bc.
+
+17 Dec handover confirms prior temporary diagnostic edits to those two code files; exact modified bytes were not retained in accessible local source. Observed hashes alone are not authorization or source provenance. Obtain only these two code-only files for exact hash/diff review before creating a patched baseline. Do not copy config, vault, State, tokens, biometric data or attendance records.
+
+The migration review now recognizes two complete exact profiles, repository R2 and binary R2, rather than normalizing installed files or accepting a mixed set. Source commit 84a898adde2220bc1e821684f1b32759d8ab7387; Windows run 50278155238, job 155077292516 completed SUCCESS; 21/21 checks passed (five new embedded-byte profile checks plus existing regression suite), 10:40:34 UTC. Exact binary baseline is journaled and restored byte-for-byte, ACLs checked, mixed baseline refused. User's patched profile remains untrusted pending diff and is not included in the allowlist. No changes to the installed laptop, driver, URI/task, TEST database or LIVE; versioned runtime remains locked. Prior encrypted attendance transaction proof remains blocked and unverified, not retried.
