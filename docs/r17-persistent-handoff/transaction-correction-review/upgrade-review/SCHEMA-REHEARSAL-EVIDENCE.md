@@ -1,0 +1,9 @@
+# Isolated disabled schema upgrade rehearsal — 18 December 2026
+
+**PASS (schema only)** on GitHub Actions, workflow run 50328531808, job 155249741688, source commit d14217546ed45b2453121303a3f2e7678bbe8deb. Isolated branch test/r17-disabled-upgrade-rehearsal. All steps including Validate source-only upgrade and transaction rollback succeeded.
+
+The disposable PostgreSQL 17.6 service matches the hosted TEST major/minor version. It had no access to the actual hosted database, employee records, real credentials or biometric data. The workflow checked source hashes, initialized an empty disabled review schema from the already pinned source, checked the guarded upgrade's pre/postconditions without invoking any application routine, and confirmed the intentional ROLLBACK. The original catalogue of routine bodies was identical afterward; the added metadata columns were absent again, gate stopped and state tables empty. Only the schema rehearsal was performed. No earlier successful Windows or attendance tests were repeated.
+
+Observed log: PASS: PostgreSQL 17.6 disabled schema-only upgrade, pre/post guards, and rollback to identical routine-body catalog.
+
+The script is explicitly rollback-only. This success does NOT establish a persisted upgrade on hosted TEST, actual encrypted transaction execution, application identity/vault integration, physical capture/attendance or production acceptance. The separate post-commit reverse source remains withheld; no sensitive file was published to work around that decision. Repository visibility, deployment settings, installed clock, actual TEST and LIVE remain unchanged. The next safe decision is reviewing the narrowly scoped disabled TEST upgrade before any persistent database change, then addressing the missing authenticated receiving integration and remaining acceptance checks.
