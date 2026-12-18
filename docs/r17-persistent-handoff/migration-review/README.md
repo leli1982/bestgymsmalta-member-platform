@@ -42,3 +42,16 @@ The chosen complete profile is journaled for exact rollback; a mixture or
 local patch is not automatically trusted. A fixture reconstructs the embedded
 bytes and checks every hash before migration. No normalization is done on any
 installed inventory.
+
+A third baseline profile now references the exact two CP diagnostic scripts
+provided by the user after the read-only hash inventory. Both hashes match
+the inventory, and a source diff against the embedded R2 bytes confirms only
+bounded trace logging, request-failure status and worker stage labels /
+exception type were added; no altered request, authorization or attendance
+behavior. The other eight files match the verified R2 embedded payload.
+The exact two diagnostic files are stored as code-only test fixture bytes
+(base64 to preserve mixed line endings and BOM). They are never dot-sourced
+or included in the new runtime release. Complete profile matching and
+byte-for-byte restoration are required; a mixture of one diagnostic and one
+original script is refused. This is a migration inventory/source acceptance,
+not authorization to activate the installed versioned runtime.

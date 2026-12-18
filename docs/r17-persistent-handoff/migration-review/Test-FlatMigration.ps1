@@ -12,7 +12,7 @@ function Reject([string]$Name,[scriptblock]$Test){
  $script:passed++;Write-Host "PASS: $Name"
 }
 function Write-Text([string]$Path,[string]$Value){[IO.File]::WriteAllText($Path,$Value,[Text.UTF8Encoding]::new($false))}
-function New-FlatFixture([ValidateSet('r17-r2-source','r17-r2-installer')][string]$baselineId='r17-r2-source'){
+function New-FlatFixture([ValidateSet('r17-r2-source','r17-r2-installer','r17-cp-diagnostic-reviewed')][string]$baselineId='r17-r2-source'){
  $root=Join-Path ([IO.Path]::GetTempPath()) ('BGM-R17-SPLIT-LAYOUT-FIXTURE-'+[Guid]::NewGuid().ToString('N'))
  $acl=[Security.AccessControl.DirectorySecurity]::new()
  $acl.SetSecurityDescriptorSddlForm('O:BAG:BAD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;GRGX;;;LS)')
@@ -27,7 +27,7 @@ function New-FlatFixture([ValidateSet('r17-r2-source','r17-r2-installer')][strin
  foreach($n in $script:R17FlatPins.Keys){
   $src=Join-Path $script:R17FlatSource $n;if((Get-R17LayoutDigest $src) -cne $script:R17FlatPins[$n]){throw 'Original source pin mismatch.'}
   $dest=Join-Path $root $n
-  if($baselineId -ceq 'r17-r2-installer'){
+  if($baselineId -cin @('r17-r2-installer','r17-cp-diagnostic-reviewed')){
    # Reconstruct the verified archive bytes in the fixture, preserving UTF-8 BOM.
    # The live inventory gate itself compares exact hashes, never normalizes.
    $text=[Text.UTF8Encoding]::new($false,$true).GetString([IO.File]::ReadAllBytes($src))
@@ -35,6 +35,17 @@ function New-FlatFixture([ValidateSet('r17-r2-source','r17-r2-installer')][strin
    [IO.File]::WriteAllBytes($dest,$bytes)
    if((Get-R17LayoutDigest $dest) -cne $script:R17BinaryPins[$n]){throw 'Verified embedded R2 byte reconstruction mismatch.'}
   }else{[IO.File]::Copy($src,$dest,$false)}
+ }
+ if($baselineId -ceq 'r17-cp-diagnostic-reviewed'){
+  $fixture=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'CP-Diagnostic-Code-Fixture.json') -Raw|ConvertFrom-Json
+  if($fixture.schema -cne 'r17-cp-diagnostic-code-fixture-v1' -or @($fixture.files).Count -ne 2){throw 'Invalid CP review fixture.'}
+  $seen=@()
+  foreach($entry in $fixture.files){
+   if($entry.path -cnotin @('Transport.ps1','PersistentHandoffWorker.ps1') -or $seen -ccontains $entry.path -or $entry.sha256 -cne $script:R17CpDiagnosticPins[$entry.path]){throw 'Unexpected CP review fixture file.'}
+   $seen+=@($entry.path)
+   $dest=Join-Path $root $entry.path;[IO.File]::WriteAllBytes($dest,[Convert]::FromBase64String($entry.base64))
+   if((Get-R17LayoutDigest $dest) -cne $script:R17CpDiagnosticPins[$entry.path]){throw 'Reviewed CP fixture byte mismatch.'}
+  }
  }
  $sentinels=@('State/existing-state.txt','r17-service-config.json','r17-service-credentials.dpapi')
  $hashes=@{};foreach($s in $sentinels){$p=Join-Path $root $s;Write-Text $p "dummy sentinel $s";$hashes[$s]=Get-R17LayoutDigest $p}
@@ -116,6 +127,21 @@ try{
  [IO.File]::Copy((Join-Path $script:R17FlatSource 'Startup.ps1'),(Join-Path $h.root 'Startup.ps1'),$true)
  Reject 'mixed exact source and installer hashes are not accepted as a complete profile' {Prepare-R17FlatMigrationFixture $h.root}
  Check 'mixed profile refusal preserves original bytes and does not create backup' {-not(Test-Path (Join-Path $h.root 'MigrationBackup')) -and (Get-R17LayoutDigest (Join-Path $h.root 'Startup.ps1')) -ceq $script:R17FlatPins['Startup.ps1'] -and (Test-FixtureIdentity $h)}
+ $i=New-FlatFixture 'r17-cp-diagnostic-reviewed'
+ Check 'complete reviewed CP diagnostic profile matches all ten observed source hashes' {(Get-R17FlatFixtureProfile $i.root) -ceq 'r17-cp-diagnostic-reviewed'}
+ $null=Prepare-R17FlatMigrationFixture $i.root
+ Check 'journal binds reviewed diagnostic worker backup and complete CP baseline' {(Read-R17FlatMigrationJournal $i.root).baseline -ceq 'r17-cp-diagnostic-reviewed' -and (Get-R17LayoutDigest (Join-Path $i.root 'MigrationBackup\worker.ps1')) -ceq $script:R17CpDiagnosticPins['PersistentHandoffWorker.ps1']}
+ $candidate=Resolve-R17VersionedWorker $i.root
+ Check 'new candidate uses reviewed release transport rather than temporary diagnostic source' {(Get-R17LayoutDigest (Join-Path $candidate.directory 'Transport.ps1')) -ceq $script:R17FlatPins['Transport.ps1'] -and $candidate.digest -ceq (Read-R17FlatMigrationJournal $i.root).candidate}
+ $null=Switch-R17FlatMigrationFixture $i.root
+ $status=Restore-R17FlatMigrationFixture $i.root
+ Check 'reviewed real CP baseline rollback restores exact diagnostic bytes, permissions and sentinels' {$status -ceq 'FLAT_CODE_RESTORED' -and (Get-R17FlatFixtureProfile $i.root) -ceq 'r17-cp-diagnostic-reviewed' -and (Test-EntrypointAcls $i) -and (Test-FixtureIdentity $i)}
+ $j=New-FlatFixture 'r17-cp-diagnostic-reviewed'
+ $orig=New-FlatFixture 'r17-r2-installer'
+ [IO.File]::Copy((Join-Path $orig.root 'Transport.ps1'),(Join-Path $j.root 'Transport.ps1'),$true)
+ Reject 'only one reviewed diagnostic patch is not a trusted complete profile' {Prepare-R17FlatMigrationFixture $j.root}
+ Check 'partial diagnostic profile refuses before staging' {-not(Test-Path (Join-Path $j.root 'MigrationBackup')) -and (Test-FixtureIdentity $j)}
+
 
 
 }finally{

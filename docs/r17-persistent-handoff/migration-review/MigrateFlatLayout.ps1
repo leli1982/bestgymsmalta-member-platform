@@ -29,6 +29,13 @@ $script:R17BinaryPins=[ordered]@{
  'UI/Pipe.cs'='5b2b86d794358ded52e4d8c4d7facc436720a80b684b099ff77cc811ae748197'
  'UI/Hu20-KioskDisplay.ps1'='3636eca6475aea4986059ea247dd043c7f2562d9c9d258733977ccfbc51a0fa3'
 }
+# The two CP scripts were supplied separately, source-diff reviewed and
+# matched the earlier read-only inventory. All other eight files match the R2
+# embedded ZIP exactly. This is rollback/reference code only, never payload.
+$script:R17CpDiagnosticPins=[ordered]@{}
+foreach($name in $script:R17BinaryPins.Keys){$script:R17CpDiagnosticPins[$name]=$script:R17BinaryPins[$name]}
+$script:R17CpDiagnosticPins['Transport.ps1']='5d66d918ff04f50ac995b4a453d7688a232dadec96f12967d6825fa77b4ca5dd'
+$script:R17CpDiagnosticPins['PersistentHandoffWorker.ps1']='387ab83b0944043e187b2600ab5e1039f5a51a34906206b3887d39698dc56415'
 $script:R17Entrypoints=@(
  @{path='PersistentHandoffWorker.ps1';backup='worker.ps1';candidate='WorkerDispatch.ps1';newHash='bcd3f423ef247d93f45bb8d09b2d26548d4a8fb93aa050addc0773f97abf0556'},
  @{path='UI/Client.ps1';backup='client.ps1';candidate='ClientDispatch.ps1';newHash='67d481411ba341cedab29e261c9cc73038fed598db497ef97c3f15ff31bc3a73'}
@@ -47,16 +54,17 @@ function Get-R17FlatFixtureInventory([string]$Root){
 function Get-R17FlatBaselinePins([string]$baselineId){
  if($baselineId -ceq 'r17-r2-source'){return $script:R17FlatPins}
  if($baselineId -ceq 'r17-r2-installer'){return $script:R17BinaryPins}
+ if($baselineId -ceq 'r17-cp-diagnostic-reviewed'){return $script:R17CpDiagnosticPins}
  throw 'Unknown exact baseline profile.'
 }
 function Get-R17FlatFixtureProfile([string]$Root){
  $rows=@(Get-R17FlatFixtureInventory $Root)
- foreach($baselineId in @('r17-r2-source','r17-r2-installer')){
+ foreach($baselineId in @('r17-r2-source','r17-r2-installer','r17-cp-diagnostic-reviewed')){
   $pins=Get-R17FlatBaselinePins $baselineId
   $match=$true;foreach($row in $rows){if($row.hash -cne $pins[$row.path]){$match=$false;break}}
   if($match){return $baselineId}
  }
- throw 'Unknown or mixed flat source inventory. Neither complete exact baseline matches.'
+ throw 'Unknown or mixed flat source inventory. No complete exact baseline matches.'
 }
 function Assert-R17FlatFixtureBaseline([string]$Root,[string]$ExpectedProfile=''){
  $baselineId=Get-R17FlatFixtureProfile $Root
@@ -116,7 +124,7 @@ function Read-R17FlatMigrationJournal([string]$Root){
  Assert-R17SplitFixture $Root
  $j=Read-R17LayoutJson (Join-Path $Root 'migration-journal.json') $Root 1024
  if(-not(Test-R17LayoutFields $j @('schema','baseline','candidate','workerAcl','uiAcl')) -or $j.schema -cne 'r17-flat-migration-fixture-v1' -or
-    $j.baseline -cnotin @('r17-r2-source','r17-r2-installer') -or -not(Test-R17LayoutDigest $j.candidate) -or -not(Test-R17LayoutDigest $j.workerAcl) -or -not(Test-R17LayoutDigest $j.uiAcl)){throw 'Invalid migration journal.'}
+    $j.baseline -cnotin @('r17-r2-source','r17-r2-installer','r17-cp-diagnostic-reviewed') -or -not(Test-R17LayoutDigest $j.candidate) -or -not(Test-R17LayoutDigest $j.workerAcl) -or -not(Test-R17LayoutDigest $j.uiAcl)){throw 'Invalid migration journal.'}
  return $j
 }
 function Prepare-R17FlatMigrationFixture([string]$Root){
