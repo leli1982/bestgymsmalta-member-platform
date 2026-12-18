@@ -1,0 +1,21 @@
+name: R17 no-capture reader readiness diagnostic
+on:
+  push:
+    branches: [test/r17-reader-readiness]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile protected startup diagnostic and run generated fixtures
+        shell: powershell
+        run: ./docs/r17-persistent-handoff/reader-readiness/Build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: R17-reader-readiness-test
+          path: docs/r17-persistent-handoff/reader-readiness/build/BGM-R17-Reader-Readiness-TEST.exe
+          if-no-files-found: error
+          retention-days: 7
