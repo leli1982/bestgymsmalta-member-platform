@@ -26,6 +26,12 @@ test("actual voucher route batches long check-in queries, excludes cancelled/exp
     if(i<100) for(let j=0;j<13;j++) fixture.bgm_member_checkins.push({id:"c"+i+"-"+j,member_id:"m"+i,gym_id:"gym",checkin_at:"2026-12-01T10:00:00Z",source:"barcode"});
   }
   fixture.bgm_members.push(makeMember("legacy",{postcode:"BET365"}),makeMember("legacycancel",{postcode:"BET365",status:"inactive",cancellation_effective_date:"2026-12-21"}),makeMember("confirmed",{member_number:"BGM25890",status:"inactive",cancellation_effective_date:"2026-12-21"}));
+  fixture.bgm_members.push(makeMember("corrected"), makeMember("correctcancel",{status:"inactive",cancellation_effective_date:"2026-12-21"}), makeMember("stale"));
+  fixture.bgm_legacy_member_voucher_corrections.push(
+    {id:"lc1",member_id:"mcorrected",voucher_code:"BET365",voucher_percentage:100,membership_expiry_snapshot:"2027-04-21",member_enrollment_date_snapshot:null,enrollment_gym_id_snapshot:"gym"},
+    {id:"lc2",member_id:"mcorrectcancel",voucher_code:"BET365",voucher_percentage:100,membership_expiry_snapshot:"2027-04-21",member_enrollment_date_snapshot:null,enrollment_gym_id_snapshot:"gym"},
+    {id:"lc3",member_id:"mstale",voucher_code:"BET365",voucher_percentage:100,membership_expiry_snapshot:"2026-11-20",member_enrollment_date_snapshot:null,enrollment_gym_id_snapshot:"gym"}
+  );
   let maxIdBatch=0;
   let paged=false;
   class Query {
@@ -55,16 +61,18 @@ test("actual voucher route batches long check-in queries, excludes cancelled/exp
     const {GET}=await import(pathToFileURL(file).href);
     const {body,status}=await GET({nextUrl:new URL("https://test.invalid/api?from=2026-11-23&to=2026-12-21&voucher=BET365")});
     assert.equal(status,200);
-    assert.equal(body.members.length,101);
+    assert.equal(body.members.length,102);
     assert.equal(body.members.filter(m=>m.attendanceStatus==="attended").length,100);
-    assert.equal(body.members.filter(m=>m.attendanceStatus==="no-show").length,1);
+    assert.equal(body.members.filter(m=>m.attendanceStatus==="no-show").length,2);
+    assert.ok(body.members.some(m=>m.memberId==="mcorrected"));
     assert.equal(body.members.reduce((n,m)=>n+m.totalVisits,0),1300);
     assert.ok(maxIdBatch<=100 && paged);
-    assert.ok(!body.members.some(m=>["m100","m101","m102","m103","m104","mlegacycancel","mconfirmed"].includes(m.memberId)));
+    assert.ok(!body.members.some(m=>["m100","m101","m102","m103","m104","mlegacycancel","mconfirmed","mcorrectcancel","mstale"].includes(m.memberId)));
     assert.ok(body.cancelledMembers.some(m=>m.memberId==="m104"));
     assert.ok(body.cancelledMembers.some(m=>m.memberId==="mlegacycancel"));
     assert.ok(body.cancelledMembers.some(m=>m.memberId==="mconfirmed"));
     assert.ok(body.cancelledMembers.some(m=>m.memberId==="m101"));
-    assert.equal(body.cancelledMembers.filter(m=>m.voucherCode==="BET365").length,4);
+    assert.ok(body.cancelledMembers.some(m=>m.memberId==="mcorrectcancel"));
+    assert.equal(body.cancelledMembers.filter(m=>m.voucherCode==="BET365").length,5);
   } finally {delete globalThis.__voucherTestDb;rmSync(dir,{recursive:true,force:true});}
 });

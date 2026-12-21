@@ -83,7 +83,9 @@ test("legacy imported members can receive an audited voucher correction only aft
 test("legacy voucher corrections feed voucher analytics", () => {
   const analytics = read("app/api/system/voucher-analytics/route.ts");
   assert.match(analytics, /bgm_legacy_member_voucher_corrections/);
-  assert.match(analytics, /legacyCorrections/);
-  assert.match(analytics, /legacyMembers/);
+  assert.match(analytics, /row\.membership_expiry_snapshot === member\.membership_expiry/);
+  assert.match(analytics, /isCurrentVoucherMember\(member, today\)/);
+  assert.match(analytics, /addLegacy\(member, normaliseCode\(row\.voucher_code\)/);
+  assert.match(analytics, /legacyVoucherEligibility/);
   assert.match(analytics, /member_enrollment_date_snapshot/);
 });
