@@ -268,7 +268,7 @@ export async function GET(request: NextRequest) {
       return membership && membership.start_date <= today;
     }).map((link) => link.member_id));
 
-    const memberIds = [...memberById.values()].filter((row) => isCurrentVoucherMember(row, today)).map((row) => row.id);
+    const memberIds = Array.from(memberById.values()).filter((row) => isCurrentVoucherMember(row, today)).map((row) => row.id);
     // The old single request produced a ~30 KB URL rejected by the gateway.
     // Batch the IDs AND paginate every batch to retain every check-in.
     const checkins = from <= reportTo ? await voucherRowsForIds<CheckinRow>(memberIds, (ids, a, b) =>
@@ -431,7 +431,7 @@ export async function GET(request: NextRequest) {
     for (const member of cancelledCurrentMembers) {
       const date = member.cancellation_effective_date;
       if (!date) continue;
-      if ([...cancellations.values()].some((row) => row.memberId === member.id && row.cancellationDate === date)) continue;
+      if (Array.from(cancellations.values()).some((row) => row.memberId === member.id && row.cancellationDate === date)) continue;
       const correction = legacyRows.find((row) => row.member_id === member.id && row.membership_expiry_snapshot === member.membership_expiry);
       const explicitCode = normaliseCode(member.postcode) === "BET365" ? "BET365" : null;
       // The manager confirmed these two specific legacy cancellation records
@@ -440,7 +440,7 @@ export async function GET(request: NextRequest) {
       const code = correction ? normaliseCode(correction.voucher_code) : explicitCode || (ownerConfirmed ? "BET365" : null);
       addCancellation(member, date, code, correction ? "Legacy voucher correction" : explicitCode ? "Legacy BET365 marker" : ownerConfirmed ? "Manager-confirmed cancellation" : "Voucher not recorded");
     }
-    const cancelledMembers = [...cancellations.values()].sort((a,b) => b.cancellationDate.localeCompare(a.cancellationDate) || a.lastName.localeCompare(b.lastName));
+    const cancelledMembers = Array.from(cancellations.values()).sort((a,b) => b.cancellationDate.localeCompare(a.cancellationDate) || a.lastName.localeCompare(b.lastName));
     const memberCountByVoucher = new Map<string, number>();
     for (const member of members) {
       memberCountByVoucher.set(member.voucherCode, (memberCountByVoucher.get(member.voucherCode) || 0) + 1);

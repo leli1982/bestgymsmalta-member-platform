@@ -8,7 +8,7 @@ export async function voucherRowsForIds<T>(
   ids: string[],
   loader: (ids: string[], from: number, to: number) => PromiseLike<{ data: unknown; error: any }>
 ): Promise<T[]> {
-  const uniqueIds = [...new Set(ids)];
+  const uniqueIds = Array.from(new Set(ids));
   const rows: T[] = [];
   for (let index = 0; index < uniqueIds.length; index += VOUCHER_ID_BATCH) {
     const batch = uniqueIds.slice(index, index + VOUCHER_ID_BATCH);
