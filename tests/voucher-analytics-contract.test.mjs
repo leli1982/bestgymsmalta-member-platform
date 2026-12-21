@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const route = readFileSync(new URL("../app/api/system/voucher-analytics/route.ts", import.meta.url), "utf8");
+const core = readFileSync(new URL("../lib/voucherAttendanceCore.ts", import.meta.url), "utf8");
 const dashboard = readFileSync(new URL("../components/staff/StatisticsDashboardAdmin.tsx", import.meta.url), "utf8");
 const vouchers = readFileSync(new URL("../components/staff/VoucherAnalyticsAdmin.tsx", import.meta.url), "utf8");
 const print = readFileSync(new URL("../components/staff/VoucherReportPrint.tsx", import.meta.url), "utf8");
@@ -14,7 +15,7 @@ test("Super Admin voucher analytics include all configured percentages and histo
   assert.doesNotMatch(route, /\.eq\(["']discount_percentage_snapshot["'],\s*100\)/);
   assert.match(route, /discount_code_snapshot/);
   assert.match(route, /discount_percentage_snapshot/);
-  assert.match(route, /bgm_membership_application_members/);
+  assert.doesNotMatch(route, /snapshotFallbackMembers/);
   assert.match(route, /id_number/);
   assert.match(route, /enrollment_gym_id/);
   assert.match(route, /effectiveStatus/);
@@ -29,12 +30,12 @@ test("voucher attendance is derived from all canonical member check-in sources a
   assert.match(route, /bgm_member_checkins/);
   assert.match(route, /\.in\(["']source["'],\s*\[["']qr["'],\s*["']nfc["'],\s*["']barcode["']\]\)/);
   assert.match(route, /summariseVoucherAttendance/);
-  assert.match(route, /attendancePercentage/);
-  assert.match(route, /totalVisits/);
-  assert.match(route, /gymBreakdown/);
+  assert.match(core, /attendancePercentage/);
+  assert.match(core, /totalVisits/);
+  assert.match(core, /gymBreakdown/);
   assert.match(route, /eligibleDays/);
-  assert.match(route, /attendedDays/);
-  assert.match(route, /missedDays/);
+  assert.match(core, /attendedDays/);
+  assert.match(core, /missedDays/);
   assert.match(route, /attendanceStatus/);
 });
 
@@ -48,7 +49,7 @@ test("voucher attendance uses membership overlap rather than enrollment date and
 });
 
 test("voucher attendance check-ins are paged across the full selected period", () => {
-  assert.match(route, /allRows<[^>]*CheckinRow/);
+  assert.match(route, /voucherRowsForIds<CheckinRow>/);
   assert.match(route, /\.gte\(["']checkin_at["'],\s*start\)/);
   assert.match(route, /\.lt\(["']checkin_at["'],\s*end\)/);
 });
@@ -72,7 +73,7 @@ test("Voucher UI supports search, voucher status, attendance filtering and compl
   assert.match(vouchers, /voucher\.percentage/);
   assert.match(vouchers, /No Show/);
   assert.match(vouchers, /Attending/);
-  assert.match(vouchers, /Historical \/ Unlinked/);
+  assert.match(vouchers, /Cancelled in this period/);
   assert.match(vouchers, /Attendance %/);
   assert.match(vouchers, /Eligible Days/);
   assert.match(vouchers, /Attended Days/);
@@ -101,4 +102,16 @@ test("Voucher print view is A4/PDF friendly and carries attendance filter/detail
   assert.match(print, /Gym Breakdown/);
   assert.match(print, /Missed dates/);
   assert.match(print, /attendanceFilter/);
+});
+
+test("active attendance and separate cancellations have distinct sources and print modes", () => {
+  assert.match(route, /isCurrentVoucherMembership/);
+  assert.match(route, /isCurrentVoucherMember/);
+  assert.match(route, /cancelledMembers/);
+  assert.match(route, /legacyVoucherEligibility/);
+  assert.match(route, /Manager-confirmed cancellation/);
+  assert.match(vouchers, /Active attendance/);
+  assert.doesNotMatch(vouchers, /<option value="not-eligible">/);
+  assert.match(print, /Cancelled in this period/);
+  assert.match(print, /data.cancelledMembers/);
 });
