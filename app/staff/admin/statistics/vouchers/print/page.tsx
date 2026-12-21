@@ -4,7 +4,7 @@ import { todayMaltaDate } from "@/lib/maltaDate";
 export default async function VoucherPrintPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string; voucher?: string; attendance?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; voucher?: string; attendance?: string; view?: string }>;
 }) {
   const params = await searchParams;
   const today = todayMaltaDate();
@@ -12,7 +12,7 @@ export default async function VoucherPrintPage({
   const to = params.to || today;
   const voucher = String(params.voucher || "").trim().toUpperCase();
   const requestedAttendance = String(params.attendance || "all");
-  const attendance = ["all", "attended", "no-show", "not-eligible"].includes(requestedAttendance)
+  const attendance = ["all", "attended", "no-show"].includes(requestedAttendance)
     ? requestedAttendance
     : "all";
 
@@ -21,7 +21,8 @@ export default async function VoucherPrintPage({
       from={from}
       to={to}
       voucher={voucher}
-      attendanceFilter={attendance as "all" | "attended" | "no-show" | "not-eligible"}
+      view={params.view === "cancelled" ? "cancelled" : "active"}
+      attendanceFilter={attendance as "all" | "attended" | "no-show"}
     />
   );
 }

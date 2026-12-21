@@ -5,7 +5,7 @@ import { ArrowLeft, Printer } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 type AttendanceStatus = "attended" | "no-show" | "not-eligible";
-type AttendanceFilter = "all" | AttendanceStatus;
+type AttendanceFilter = "all" | "attended" | "no-show";
 type GymBreakdown = { gymId: string; gymName: string; visits: number };
 
 type Voucher = {
@@ -27,7 +27,7 @@ type Member = {
   firstName: string;
   lastName: string;
   idNumber: string;
-  enrollmentDate: string;
+  enrollmentDate: string | null;
   enrollmentGymName: string;
   eligibleDays?: number;
   attendedDays?: number;
@@ -41,12 +41,19 @@ type Member = {
   attendanceNote?: string;
 };
 
+type CancelledMember = {
+  memberId: string; memberNumber: string; firstName: string; lastName: string;
+  voucherCode: string | null; cancellationDate: string; enrollmentGymName: string;
+  reason: string | null; attribution: string;
+};
+
 type ReportData = {
   from: string;
   to: string;
   generatedAt: string;
   vouchers: Voucher[];
   members: Member[];
+  cancelledMembers?: CancelledMember[];
 };
 
 function validity(voucher: Voucher) {
@@ -65,8 +72,7 @@ function attendanceLabel(status?: AttendanceStatus) {
 function filterLabel(filter: AttendanceFilter) {
   if (filter === "no-show") return "No Show only";
   if (filter === "attended") return "Attending only";
-  if (filter === "not-eligible") return "Historical / Unlinked only";
-  return "All members";
+  return "All active members";
 }
 
 function gymBreakdown(values?: GymBreakdown[]) {
@@ -82,11 +88,13 @@ export default function VoucherReportPrint({
   to,
   voucher,
   attendanceFilter,
+  view = "active",
 }: {
   from: string;
   to: string;
   voucher: string;
   attendanceFilter: AttendanceFilter;
+  view?: "active" | "cancelled";
 }) {
   const [data, setData] = useState<ReportData | null>(null);
   const [error, setError] = useState("");
@@ -109,7 +117,7 @@ export default function VoucherReportPrint({
   }, [from, to, voucher]);
 
   const filteredMembers = useMemo(() => {
-    return (data?.members || []).filter((member) => attendanceFilter === "all" || member.attendanceStatus === attendanceFilter);
+    return (data?.members || []).filter((member) => (member.attendanceStatus === "attended" || member.attendanceStatus === "no-show") && (attendanceFilter === "all" || member.attendanceStatus === attendanceFilter));
   }, [data?.members, attendanceFilter]);
 
   const membersByVoucher = useMemo(() => {
@@ -148,19 +156,32 @@ export default function VoucherReportPrint({
       <div className="mx-auto max-w-6xl">
         <header className="border-b-2 border-zinc-950 pb-4">
           <p className="text-xs font-black uppercase tracking-[0.2em] text-orange-700">BestGymsMalta</p>
-          <h1 className="mt-1 text-3xl font-black">Voucher Attendance Compliance Report</h1>
+          <h1 className="mt-1 text-3xl font-black">{view === "cancelled" ? "Cancelled in this period" : "Voucher Attendance Compliance Report"}</h1>
           <div className="mt-3 grid gap-1 text-xs font-semibold sm:grid-cols-2">
             <p>Voucher: <strong>{voucher || "All vouchers"}</strong></p>
-            <p>Attendance filter: <strong>{filterLabel(attendanceFilter)}</strong></p>
+            {view === "active" ? <p>Attendance filter: <strong>{filterLabel(attendanceFilter)}</strong></p> : null}
             <p>Date range: <strong>{formatEuropeanDate(data.from)} – {formatEuropeanDate(data.to)}</strong></p>
             <p>Generated: <strong>{formatEuropeanDateTime(data.generatedAt)}</strong></p>
           </div>
           <p className="mt-3 rounded-lg bg-zinc-100 p-2 text-[10px] font-semibold leading-4">
-            Reporting basis: successful normal BestGymsMalta staffed member check-ins only. Attendance percentage = distinct attended calendar days ÷ eligible membership calendar days in the selected period. Multiple visits on one day count once for attendance percentage but every successful check-in counts toward Total Visits. Historical/unlinked voucher records are retained for audit and are not treated as attendance-eligible or as no-shows.
+            {view === "cancelled" ? "Effective cancellations in the selected period. These records are excluded from the active attendance and no-show totals." : "Only currently active, unexpired memberships are included. Attendance is based on successful recorded check-ins within eligible dates. Multiple visits in a day count once for attendance percentage. Legacy BET365 coverage begins 23/11/2026; earlier attendance and enrollment dates may be unavailable. No-show means no recorded visit, not proof of no actual visit."}
           </p>
         </header>
 
-        <div className="mt-5 space-y-8">
+        {view === "cancelled" ? (
+          <section className="voucher-section mt-5">
+            <p className="mb-3 text-sm font-bold">{data.cancelledMembers?.length || 0} cancellations</p>
+            <table className="voucher-members w-full border-collapse text-[10px]">
+              <thead><tr className="border-b text-left"><th className="p-1">Member</th><th className="p-1">Voucher</th><th className="p-1">Gym</th><th className="p-1">Effective date</th><th className="p-1">Reason</th><th className="p-1">Attribution</th></tr></thead>
+              <tbody>
+                {(data.cancelledMembers || []).map(row => <tr key={row.memberId+row.cancellationDate+(row.voucherCode || "")} className="border-b align-top">
+                  <td className="p-1"><strong>{row.firstName} {row.lastName}</strong><br />{row.memberNumber}</td><td className="p-1">{row.voucherCode || "Not recorded"}</td><td className="p-1">{row.enrollmentGymName}</td><td className="p-1">{formatEuropeanDate(row.cancellationDate)}</td><td className="p-1">{row.reason || "—"}</td><td className="p-1">{row.attribution}</td>
+                </tr>)}
+                {!data.cancelledMembers?.length ? <tr><td colSpan={6} className="p-4 text-center">No cancellations match this report.</td></tr> : null}
+              </tbody>
+            </table>
+          </section>
+        ) : <div className="mt-5 space-y-8">
           {data.vouchers.map((item) => {
             const members = membersByVoucher.get(item.code) || [];
             const eligible = members.filter((member) => (member.eligibleDays || 0) > 0);
@@ -173,7 +194,7 @@ export default function VoucherReportPrint({
                     <p className="mt-1 text-xs font-semibold text-zinc-600">{item.percentage === null ? "Discount not recorded" : `${item.percentage}% discount`} · {item.status.toUpperCase()} · {item.statusReason} · {validity(item)}</p>
                   </div>
                   <div className="text-right text-xs">
-                    <p><strong>{item.successfulUses}</strong> total uses</p>
+                    <p><strong>{item.successfulUses}</strong> lifetime voucher uses (register)</p>
                     <p><strong>{item.maxUses === null ? "N/A" : item.maxUses}</strong> maximum successful uses</p>
                     <p><strong>{eligible.length}</strong> attendance-eligible · <strong>{noShows.length}</strong> no-shows</p>
                   </div>
@@ -188,7 +209,7 @@ export default function VoucherReportPrint({
                   <tbody>
                     {members.map((member, index) => (
                       <tr key={member.applicationId + index} className="border-b border-zinc-200 align-top">
-                        <td className="py-1.5 pr-1"><strong>{member.firstName} {member.lastName}</strong><br />{member.memberNumber || "—"}<br />Enrolled {formatEuropeanDate(member.enrollmentDate)}</td>
+                        <td className="py-1.5 pr-1"><strong>{member.firstName} {member.lastName}</strong><br />{member.memberNumber || "—"}<br />Enrolled {member.enrollmentDate ? formatEuropeanDate(member.enrollmentDate) : "not recorded"}</td>
                         <td className="py-1.5 pr-1">{member.idNumber || "—"}</td>
                         <td className="py-1.5 pr-1">{member.enrollmentGymName}</td>
                         <td className="py-1.5 pr-1 font-bold">{attendanceLabel(member.attendanceStatus)}</td>
@@ -216,7 +237,7 @@ export default function VoucherReportPrint({
               </section>
             );
           })}
-        </div>
+        </div>}
       </div>
     </main>
   );
