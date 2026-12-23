@@ -9,31 +9,10 @@ import { ArrowLeft, ClipboardList, RefreshCcw } from "lucide-react";
 import { formatBarEuro } from "@/lib/barSalesCore";
 import { barSalesComparisonColor } from "@/lib/barCashComparison";
 import { todayMaltaDate } from "@/lib/maltaDate";
+import { barClosingAmount, type BarReportEntry } from "@/lib/barReportsCore";
 
 type Gym = { id: string; name: string };
-type Line = {
-  id: string;
-  item_name: string;
-  quantity: number;
-  unit_price_cents: number | null;
-  line_total_cents: number | null;
-  notes: string | null;
-};
-type Report = {
-  id: string;
-  gym_id: string;
-  gym_name: string;
-  staff_name: string;
-  status: string;
-  business_date: string | null;
-  submitted_at: string;
-  total_cents: number | null;
-  cash_found_cents: number | null;
-  notes: string | null;
-  email_notification_status: string;
-  push_notification_status: string;
-  items: Line[];
-};
+type Report = BarReportEntry;
 
 export default function BarReportsAdmin() {
   const [allowed, setAllowed] = useState<boolean | null>(null);
@@ -42,18 +21,20 @@ export default function BarReportsAdmin() {
   const [date, setDate] = useState(() => todayMaltaDate());
   const [orders, setOrders] = useState<Report[]>([]);
   const [loading, setLoading] = useState(true);
+  const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
-      const params = new URLSearchParams({ type: "bar" });
+      const params = new URLSearchParams();
       if (gymId) params.set("gymId", gymId);
       if (date) params.set("businessDate", date);
-      const response = await fetch("/api/system/orders?" + params.toString(), { cache: "no-store" });
+      const response = await fetch("/api/system/bar/reports?" + params.toString(), { cache: "no-store" });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not load Bar reports.");
       setOrders(payload.orders || []);
+      setTruncated(Boolean(payload.truncated));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load Bar reports.");
     } finally {
@@ -100,7 +81,7 @@ export default function BarReportsAdmin() {
             <ArrowLeft className="h-4 w-4"/> Back to Bar
           </a>
           <h1 className="mt-3 text-3xl font-black">Bar List · Super Admin</h1>
-          <p className="mt-1 text-sm text-zinc-500">View submitted sales by gym and Malta business date. Every line retains its original selling price.</p>
+          <p className="mt-1 text-sm text-zinc-500">Closed shifts use saved End of Day Bar snapshots. Today also includes live, unclosed Bar sheets. Every line retains its recorded selling price.</p>
           <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_200px_auto] sm:items-end">
             <label className="text-sm font-bold">Location
               <select aria-label="Bar report gym" value={gymId} onChange={(e) => setGymId(e.target.value)}
@@ -113,11 +94,12 @@ export default function BarReportsAdmin() {
               <EuropeanDateInput value={date} onValueChange={setDate} ariaLabel="Bar report date"
                 className="mt-1 w-full rounded-xl border border-zinc-300 bg-white px-3 py-3"/>
             </label>
-            <button type="button" onClick={() => void load()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-zinc-950 px-4 py-3 font-bold text-white"><RefreshCcw className="h-4 w-4"/> Refresh</button>
+            <div className="flex flex-wrap gap-2"><button type="button" onClick={() => setDate("")} className="rounded-xl border border-zinc-300 px-4 py-3 font-bold">All dates</button><button type="button" onClick={() => void load()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-zinc-950 px-4 py-3 font-bold text-white"><RefreshCcw className="h-4 w-4"/> Refresh</button></div>
           </div>
-          <p className="mt-2 text-xs text-zinc-500">Clear the date to browse recent lists across multiple days (up to 200 latest records).</p>
+          <p className="mt-2 text-xs text-zinc-500">Choose All dates to browse the latest 200 records; select a specific date for historical shift details.</p>
         </header>
         {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">{error}</p>}
+        {truncated && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-800">Showing the latest 200 records. Totals are for visible records only; narrow the date or gym filter for a complete daily view.</p>}
         <section className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-2xl border border-zinc-200 bg-white p-4">
             <p className="text-sm font-bold text-zinc-500">Visible Bar total</p>
@@ -125,7 +107,7 @@ export default function BarReportsAdmin() {
             <p className="mt-1 text-xs text-zinc-500">Excludes cancelled lists. Current filter: {date || "recent records"}.</p>
           </div>
           <div className="rounded-2xl border border-zinc-200 bg-white p-4">
-            <p className="text-sm font-bold text-zinc-500">Lists shown</p>
+            <p className="text-sm font-bold text-zinc-500">Records shown</p>
             <p className="mt-1 text-3xl font-black">{orders.length}</p>
           </div>
           <div className="rounded-2xl border border-zinc-200 bg-white p-4">
@@ -134,18 +116,18 @@ export default function BarReportsAdmin() {
           </div>
         </section>
         {loading ? <p className="rounded-xl bg-white p-5">Loading reports…</p> :
-          orders.length === 0 ? <p className="rounded-xl bg-white p-5 text-zinc-500">No Bar Lists match the selected date and location.</p> : (
+          orders.length === 0 ? <p className="rounded-xl bg-white p-5 text-zinc-500">No saved Bar sales records match the selected date and location.</p> : (
             <div className="space-y-4">
               {orders.map((order) => (
                 <article key={order.id} className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
                       <p className="text-xs font-black uppercase tracking-widest text-orange-700">{order.gym_name}</p>
-                      <h2 className="mt-1 text-xl font-black">{order.business_date ? formatEuropeanDate(order.business_date) : "Historical Bar List"} · {order.staff_name}</h2>
-                      <p className="mt-1 text-xs font-semibold text-zinc-500">{formatEuropeanDateTime(order.submitted_at)} · {order.id}</p>
-                      <p className="mt-1 text-xs text-zinc-500">Status: {order.status} · Email: {order.email_notification_status} · Push: {order.push_notification_status}</p>
+                      <h2 className="mt-1 text-xl font-black">{order.business_date ? formatEuropeanDate(order.business_date) : "Historical Bar List"} · {order.source === "closed_shift" ? "Shift " + (order.shift_sequence || 1) + " (closed)" : order.source === "open_shift" ? "Open shift (live)" : "Legacy list"} · {order.staff_name}</h2>
+                      <p className="mt-1 text-xs font-semibold text-zinc-500">{order.source === "open_shift" ? "Last saved: " : order.source === "closed_shift" ? "Closed: " : ""}{formatEuropeanDateTime(order.submitted_at)} · {order.id}</p>
+                      {order.source === "legacy" && <p className="mt-1 text-xs text-zinc-500">Status: {order.status} · Email: {order.email_notification_status} · Push: {order.push_notification_status}</p>}
                     </div>
-                    <p className={"text-2xl font-black tabular-nums " + barSalesComparisonColor(order.total_cents, order.cash_found_cents)}>
+                    <p className={"text-2xl font-black tabular-nums " + barSalesComparisonColor(order.total_cents, barClosingAmount(order))}>
                       {order.total_cents == null ? "Price unavailable" : formatBarEuro(order.total_cents)}
                     </p>
                   </div>
@@ -159,8 +141,8 @@ export default function BarReportsAdmin() {
                     ))}
                   </div>
                   <div className="mt-4 flex flex-wrap justify-between gap-3 rounded-xl border border-zinc-200 p-3 text-sm">
-                    <p><strong>Total Sales:</strong> <span className={"font-black tabular-nums " + barSalesComparisonColor(order.total_cents, order.cash_found_cents)}>{order.total_cents == null ? "Historical price unavailable" : formatBarEuro(order.total_cents)}</span></p>
-                    <p><strong>Total Cash Found:</strong> {order.cash_found_cents == null ? "Not recorded" : formatBarEuro(order.cash_found_cents)}</p>
+                    <p><strong>Total Sales:</strong> <span className={"font-black tabular-nums " + barSalesComparisonColor(order.total_cents, barClosingAmount(order))}>{order.total_cents == null ? "Historical price unavailable" : formatBarEuro(order.total_cents)}</span></p>
+                    {order.source === "closed_shift" ? <><p><strong>Bar cash allocation:</strong> {order.bar_cash_cents == null ? "Not recorded" : formatBarEuro(order.bar_cash_cents)}</p><p><strong>Bar card allocation:</strong> {order.bar_card_cents == null ? "Not recorded" : formatBarEuro(order.bar_card_cents)}</p></> : order.source === "open_shift" ? <p>Not yet reconciled at End of Day.</p> : <p><strong>Total Cash Found:</strong> {order.cash_found_cents == null ? "Not recorded" : formatBarEuro(order.cash_found_cents)}</p>}
                   </div>
                   {order.notes && <p className="mt-3 text-sm text-zinc-700"><ClipboardList className="mr-1 inline h-4 w-4"/> Notes: {order.notes}</p>}
                 </article>
