@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getTurnoverForecast } from "./turnover-forecast";
+import { FIRST_FORECAST_DATE, getTurnoverForecast } from "./turnover-forecast";
 type Finance={todayCents:number;monthCents:number;yearCents:number;previousCents:number|null;comparisonCurrentCents:number|null;firstReportDate:string|null;previousFrom:string|null;previousThrough:string|null;comparisonFrom:string|null;comparisonThrough:string|null};
 type Gym={id:string;name:string;checkins:number;activity:number[];finance:Finance|null};
 type Snapshot={environment:"production"|"test";generatedAt:string;businessDate:string;financeIncluded:boolean;gyms:Gym[];financeBusinessDate?:string};
@@ -128,7 +128,7 @@ export default function PerformanceMonitor(){
     <div style={{display:"grid",gridTemplateColumns:"repeat("+groupColumns+",minmax(0,1fr))",gap:"clamp(5px,.8vw,20px)"}}>
      {groupMetrics.map(([label,value],i)=><div key={label} style={{minWidth:0,borderLeft:i%groupColumns===0?"none":"1px solid #17171735",paddingLeft:i%groupColumns===0?0:"clamp(6px,.8vw,20px)"}}><div style={{color:"#493400",fontSize:compact?"11px":"clamp(9px,.8vw,18px)",fontWeight:700,letterSpacing:".045em"}}>{label}</div><div style={{color:i===3?"#123d24":"#171717",fontSize:compact?"clamp(15px,4vw,22px)":forecast.visible?"clamp(12px,1.55vw,36px)":"clamp(12px,1.9vw,44px)",fontWeight:850,whiteSpace:compact?"normal":"nowrap",overflowWrap:compact?"anywhere":"normal",letterSpacing:"-.035em",lineHeight:1.15}}>{value}</div></div>)}
     </div>
-    {forecast.visible&&<div style={{color:"#493400",fontSize:"clamp(9px,.65vw,14px)"}}>{forecast.completedMonths===0?"Forecast available after January closes.":forecast.averageMonthlyCents==null?"Forecast unavailable until current financial data is loaded.":"Forecast based on "+forecast.completedMonths+" completed calendar "+(forecast.completedMonths===1?"month":"months")+" × 12."}</div>}
+    {forecast.visible&&<div style={{color:"#493400",fontSize:"clamp(9px,.65vw,14px)"}}>{forecast.completedMonths===0?(snapshot.businessDate<FIRST_FORECAST_DATE?"2027 forecast available after January closes.":"Forecast available after January closes."):forecast.averageMonthlyCents==null?"Forecast unavailable until current financial data is loaded.":"Forecast based on "+forecast.completedMonths+" completed calendar "+(forecast.completedMonths===1?"month":"months")+" × 12."}</div>}
    </section>
    <div ref={grid} style={{flex:compact?"0 0 auto":1,minHeight:0,display:"flex",flexDirection:"column",gap:"clamp(4px,.5vw,10px)"}}>
     {!gyms.length&&<p style={{margin:"auto"}}>No active gyms.</p>}

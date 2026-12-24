@@ -1,5 +1,5 @@
 // Forecast only completed Malta calendar months, using the existing group totals.
-const FIRST_FORECAST_DATE = "2027-01-01";
+export const FIRST_FORECAST_DATE = "2027-01-01";
 
 type TurnoverForecast = {
   visible: boolean;
@@ -14,9 +14,11 @@ export function getTurnoverForecast(
   monthCents: number | null,
 ): TurnoverForecast {
   const hidden = { visible: false, completedMonths: 0, averageMonthlyCents: null, expectedAnnualCents: null };
-  if (!businessDate || !/^\d{4}-\d{2}-\d{2}$/.test(businessDate) || businessDate < FIRST_FORECAST_DATE) return hidden;
+  if (!businessDate || !/^\d{4}-\d{2}-\d{2}$/.test(businessDate)) return hidden;
   const month = Number(businessDate.slice(5, 7));
   if (month < 1 || month > 12) return hidden;
+  // Show the fields before launch, but never forecast from 2026 pilot/partial data.
+  if (businessDate < FIRST_FORECAST_DATE) return { ...hidden, visible: true };
 
   const completedMonths = month - 1;
   const unavailable = { visible: true, completedMonths, averageMonthlyCents: null, expectedAnnualCents: null };

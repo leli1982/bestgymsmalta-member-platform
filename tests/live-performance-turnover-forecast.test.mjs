@@ -3,8 +3,12 @@ import assert from "node:assert/strict";
 import { getTurnoverForecast } from "../app/staff/admin/live-performance/turnover-forecast.ts";
 
 const M = 100_000 * 100;
-test("does not display the forecast during the 2026 launch year", () => {
-  assert.equal(getTurnoverForecast("2026-12-31", 3*M, M).visible, false);
+test("shows both fields without forecasting from 2026 launch-year sales", () => {
+  for (const date of ["2026-11-24", "2026-12-24", "2026-12-31"]) {
+    assert.deepEqual(getTurnoverForecast(date, 3*M, M), {
+      visible: true, completedMonths: 0, averageMonthlyCents: null, expectedAnnualCents: null,
+    });
+  }
 });
 test("January 2027 shows no forecast until a month is completed", () => {
   assert.deepEqual(getTurnoverForecast("2027-01-01", 0, 0), {

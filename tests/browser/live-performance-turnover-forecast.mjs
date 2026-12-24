@@ -29,7 +29,7 @@ try {
   }
   browser = await chromium.launch({headless:true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{}),args:["--no-sandbox"]});
   for (const [businessDate,width,height] of [
-    ["2026-12-31",1920,1080],["2027-01-01",1920,1080],["2027-03-15",1920,1080],
+    ["2026-12-24",1920,1080],["2026-12-24",390,844],["2026-12-31",1920,1080],["2027-01-01",1920,1080],["2027-03-15",1920,1080],
     ["2027-03-15",1280,720],["2027-03-15",900,900],["2027-03-15",390,844],["2027-03-15",320,640],["2027-03-15",844,390],
   ]) {
     const context=await browser.newContext({viewport:{width,height},timezoneId:"Europe/Malta"});
@@ -56,25 +56,21 @@ try {
     assert.ok((await group.getByText("THIS MONTH",{exact:true}).locator("..").innerText()).includes(currency(monthValue)), "existing month figure retained");
     const average=group.getByText("AVERAGE PER MONTH",{exact:true});
     const annual=group.getByText("EXPECTED ANNUAL TURNOVER",{exact:true});
-    if(businessDate.startsWith("2026")) {
-      assert.equal(await average.count(),0);
-      assert.equal(await annual.count(),0);
+    assert.equal(await average.count(),1);
+    assert.equal(await annual.count(),1);
+    const averageText=await average.locator("..").innerText();
+    const annualText=await annual.locator("..").innerText();
+    if(businessDate.startsWith("2026")||businessDate==="2027-01-01") {
+      assert.match(averageText,/—/);assert.match(annualText,/—/);
+      assert.match(await group.innerText(),/after January closes/);
+      if(businessDate.startsWith("2026")) assert.match(await group.innerText(),/2027 forecast/);
     } else {
-      assert.equal(await average.count(),1);
-      assert.equal(await annual.count(),1);
-      const averageText=await average.locator("..").innerText();
-      const annualText=await annual.locator("..").innerText();
-      if(businessDate==="2027-01-01") {
-        assert.match(averageText,/—/);assert.match(annualText,/—/);
-        assert.match(await group.innerText(),/after January closes/);
-      } else {
-        assert.ok(averageText.includes(currency(15_000_000)));
-        assert.ok(annualText.includes(currency(180_000_000)));
-        for(const label of [average,annual]) {
-          const fits=await label.locator("..").evaluate(cell=>cell.lastElementChild.scrollWidth<=cell.lastElementChild.clientWidth+1);
-          assert.ok(fits,"forecast amount must fit "+width+"px viewport");
-        }
-      }
+      assert.ok(averageText.includes(currency(15_000_000)));
+      assert.ok(annualText.includes(currency(180_000_000)));
+    }
+    for(const label of [average,annual]) {
+      const fits=await label.locator("..").evaluate(cell=>cell.lastElementChild.scrollWidth<=cell.lastElementChild.clientWidth+1);
+      assert.ok(fits,"forecast amount must fit "+width+"px viewport");
     }
     if(width<=767||height<=540) {
       const first=page.getByRole("heading",{name:"Fixture Gym 1",exact:true});
@@ -82,7 +78,8 @@ try {
       await last.scrollIntoViewIfNeeded();
       assert.ok(await last.isVisible(),"last gym remains reachable on a phone");
       const lastCard=last.locator("..");
-      for(const label of ["TODAY","THIS MONTH","VISITS","2027 YTD","2026 YTD*","CHECK-IN ACTIVITY","NOW"]) {
+      const year=Number(businessDate.slice(0,4));
+      for(const label of ["TODAY","THIS MONTH","VISITS",year+" YTD",(year-1)+" YTD*","CHECK-IN ACTIVITY","NOW"]) {
         assert.equal(await lastCard.getByText(label,{exact:true}).count(),1,"mobile retains "+label);
       }
       assert.ok(await lastCard.evaluate(el=>el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1),"last card has no clipped content");
