@@ -21,7 +21,7 @@ try {
     if (i > 120 || server.exitCode !== null) throw new Error("Next.js startup failed: " + output);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}) });
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 } });
   const admin = {
     gymId: null, isSuperAdmin: true, displayName: "Operations Browser Super Admin", permissions: [],
@@ -78,12 +78,23 @@ try {
   await context.route("**/api/system/orders?**", (route) => {
     const url = new URL(route.request().url());
     captured.push(url.searchParams.toString());
-    const type = url.searchParams.get("type");
+    assert.equal(url.searchParams.get("type"), "sundries");
     const gym = url.searchParams.get("gymId");
-    assert.ok(url.searchParams.get("businessDate") || url.searchParams.has("type"));
-    const items = (type === "sundries" ? sundries : bar)
-      .filter((item) => !gym || item.gym_id === gym);
+    const items = sundries.filter((item) => !gym || item.gym_id === gym);
     return route.fulfill({ json: { orders: items } });
+  });
+  const capturedBar = [];
+  // The current Super Admin report uses closed/live Bar reports, not the
+  // operational orders endpoint. Mock that existing API contract as well.
+  await context.route("**/api/system/bar/reports?**", (route) => {
+    const url = new URL(route.request().url());
+    assert.equal(route.request().method(), "GET");
+    assert.equal(url.searchParams.get("type"), "bar");
+    capturedBar.push(url.searchParams.toString());
+    const gym = url.searchParams.get("gymId");
+    const date = url.searchParams.get("businessDate");
+    return route.fulfill({ json: { orders: bar.filter((item) =>
+      (!gym || item.gym_id === gym) && (!date || item.business_date === date)), truncated: false } });
   });
   let update = null;
   await context.route("**/api/system/orders", (route) => {
@@ -154,10 +165,27 @@ try {
   assert.equal(await page.getByRole("article").count(), 1);
   await page.getByRole("combobox", { name: "Filter operations gym" }).selectOption("");
   await page.getByText("2 records shown").waitFor({ state: "visible" });
-  await page.getByRole("button", { name: "All dates" }).click();
+  await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/system/bar/reports" && url.searchParams.get("businessDate") === "2026-09-22";
+    }),
+    page.getByRole("textbox", { name: "Filter operations date" }).fill("22/09/2026"),
+  ]);
+  await page.getByText("2 records shown").waitFor({ state: "visible" });
+  await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/system/bar/reports" && !url.searchParams.has("businessDate");
+    }),
+    page.getByRole("button", { name: "All dates" }).click(),
+  ]);
   await page.waitForFunction(() => document.querySelector('input[aria-label="Filter operations date"]')?.value === "");
   assert.equal(await page.locator('input[aria-label="Filter operations date"]').inputValue(), "");
   assert.equal(captured.some((params) => params.includes("gymId=bgm-marsa")), true);
+  assert.equal(capturedBar.some((params) => params.includes("gymId=bgm-marsa")), true);
+  assert.equal(capturedBar.some((params) => new URLSearchParams(params).get("businessDate") === "2026-09-22"), true);
+  assert.equal(capturedBar.some((params) => !new URLSearchParams(params).has("businessDate")), true);
   await page.screenshot({ path: artifactDir + "/super-admin-operations.png", fullPage: true });
 
   await page.goto(origin + "/staff/admin");
