@@ -11,14 +11,15 @@ let output = "", browser;
 for (const stream of [server.stdout, server.stderr]) stream.on("data", data => { output = (output + data).slice(-4000); });
 const currency = cents => new Intl.NumberFormat("en-MT", {style:"currency",currency:"EUR",minimumFractionDigits:2,maximumFractionDigits:2}).format(cents/100);
 const finance = (yearCents, monthCents) => ({
-  todayCents: 0, monthCents, yearCents, previousCents: null, comparisonCurrentCents: null,
+  todayCents: 123456, monthCents, yearCents, previousCents: 24123456, comparisonCurrentCents: 27000000,
   firstReportDate: "2026-11-24", previousFrom: null, previousThrough: null, comparisonFrom: null, comparisonThrough: null,
 });
-const snapshot = (businessDate, financeIncluded = true, year = 34_000_000, month = 4_000_000) => ({
+const gymNames=["Birkirkara Fitness","Birzebbuga Fitness","BUILD Fitness","Kirkop Fitness","Marsa Fitness","Marsascala Fitness","Neptunes Fitness","Pembroke Fitness","Sliema Fitness","Tal-Qroqq Fitness","Mosta Fitness","Additional Gym"] ;
+const snapshot = (businessDate, financeIncluded = true, year = 34_000_000, month = 4_000_000, count=10) => ({
   environment:"test", generatedAt:businessDate+"T09:00:00Z", businessDate, financeIncluded,
-  gyms:Array.from({length:10},(_,i)=>({
-    id:"gym-"+i,name:"Fixture Gym "+(i+1),checkins:i,activity:Array(12).fill(1),
-    finance:financeIncluded?finance(year/10,month/10):null,
+  gyms:Array.from({length:count},(_,i)=>({
+    id:"gym-"+i,name:gymNames[i],checkins:100+i,activity:[1,3,2,0,3,4,0,6,2,3,2,5],
+    finance:financeIncluded?finance(i===0?year-(count-1)*Math.floor(year/count):Math.floor(year/count),i===0?month-(count-1)*Math.floor(month/count):Math.floor(month/count)):null,
   })),
 });
 try {
@@ -28,18 +29,18 @@ try {
     await new Promise(resolve=>setTimeout(resolve,200));
   }
   browser = await chromium.launch({headless:true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{}),args:["--no-sandbox"]});
-  for (const [businessDate,width,height] of [
+  for (const [businessDate,width,height,count=10] of [
     ["2026-12-24",1920,1080],["2026-12-24",390,844],["2026-12-31",1920,1080],["2027-01-01",1920,1080],["2027-03-15",1920,1080],
-    ["2027-03-15",1280,720],["2027-03-15",900,900],["2027-03-15",390,844],["2027-03-15",320,640],["2027-03-15",844,390],
+    ["2027-03-15",1280,720],["2027-03-15",900,900],["2027-03-15",390,844],["2027-03-15",320,640],["2027-03-15",844,390],["2027-03-15",320,568],["2027-03-15",640,320],["2027-03-15",430,932,11],["2027-03-15",390,844,7],["2027-03-15",390,700,12],
   ]) {
-    const context=await browser.newContext({viewport:{width,height},timezoneId:"Europe/Malta"});
+    const context=await browser.newContext({viewport:{width,height},timezoneId:"Europe/Malta",...(width<=767||height<=540?{isMobile:true,hasTouch:true,deviceScaleFactor:1}:{})});
     // Fixture-only: no real APIs, accounts, or databases are used.
     await context.route("**/*",route=>{
       const url=new URL(route.request().url());
       if(url.origin!==origin) return route.abort();
       if(url.pathname==="/api/system/live-performance") {
         const isFinancial=url.searchParams.get("mode")!=="activity";
-        return route.fulfill({json:businessDate==="2027-01-01"?snapshot(businessDate,isFinancial,0,0):snapshot(businessDate,isFinancial)});
+        return route.fulfill({json:businessDate==="2027-01-01"?snapshot(businessDate,isFinancial,0,0,count):snapshot(businessDate,isFinancial,34_000_000,4_000_000,count)});
       }
       if(url.pathname.startsWith("/api/")) return route.fulfill({json:{}});
       return route.continue();
@@ -72,21 +73,47 @@ try {
       const fits=await label.locator("..").evaluate(cell=>cell.lastElementChild.scrollWidth<=cell.lastElementChild.clientWidth+1);
       assert.ok(fits,"forecast amount must fit "+width+"px viewport");
     }
-    if(width<=767||height<=540) {
-      const first=page.getByRole("heading",{name:"Fixture Gym 1",exact:true});
-      const last=page.getByRole("heading",{name:"Fixture Gym 10",exact:true});
-      await last.scrollIntoViewIfNeeded();
-      assert.ok(await last.isVisible(),"last gym remains reachable on a phone");
-      const lastCard=last.locator("..");
+    const assertAllOnScreen=async()=>{
+      const cards=page.locator("[data-gym-id]");
+      assert.equal(await cards.count(),count);
+      // ResizeObserver must have applied the measured viewport grid, not just the initial layout.
+      await page.waitForTimeout(150);
+      const bounds=await page.evaluate(()=>{
+        const main=document.querySelector('main[style*="100dvh"]')||document.querySelector('[data-gym-id]').closest('main');
+        const footer=main.querySelector('footer');
+        const group=main.querySelector('[aria-label="Group overview"]');
+        const elements=[main,group,footer,...main.querySelectorAll('[data-gym-id]')];
+        const outside=[];
+        for(const el of elements){
+          const box=el.getBoundingClientRect();
+          if(box.left<-.5||box.top<-.5||box.right>innerWidth+.5||box.bottom>innerHeight+.5||box.width<=0||box.height<=0) outside.push({name:el.innerText?.slice(0,32),box:box.toJSON()});
+          if(el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1) outside.push({name:el.innerText?.slice(0,32),client:[el.clientWidth,el.clientHeight],scroll:[el.scrollWidth,el.scrollHeight]});
+          if(el.matches('[data-gym-id]')) {
+            for(const child of el.querySelectorAll('h2,strong,svg')) {
+              const b=child.getBoundingClientRect();
+              if(b.left<box.left-.5||b.right>box.right+.5||b.top<box.top-.5||b.bottom>box.bottom+.5||b.width<=0||b.height<=0||child.scrollWidth>child.clientWidth+1) outside.push({name:el.querySelector('h2').textContent,child:child.textContent,box:box.toJSON(),actual:b.toJSON()});
+            }
+          }
+        }
+        return outside;
+      });
+      assert.deepEqual(bounds,[],"all gym cards, charts, group metrics and footnote fit the viewport");
       const year=Number(businessDate.slice(0,4));
-      for(const label of ["TODAY","THIS MONTH","VISITS",year+" YTD",(year-1)+" YTD*","CHECK-IN ACTIVITY","NOW"]) {
-        assert.equal(await lastCard.getByText(label,{exact:true}).count(),1,"mobile retains "+label);
+      for(const card of await cards.all()) {
+        for(const label of ["TODAY","THIS MONTH","VISITS",year+" YTD",(year-1)+" YTD*","CHECK-IN ACTIVITY","NOW"]) assert.equal(await card.getByText(label,{exact:true}).count(),1,"retains "+label);
+        assert.equal(await card.getByRole("img",{name:/Successful check-ins/}).count(),1);
+        assert.match(await card.innerText(),/matched dates/);
       }
-      assert.ok(await lastCard.evaluate(el=>el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1),"last card has no clipped content");
-      assert.ok(await first.locator("..").evaluate(el=>el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1),"first card has no clipped content");
-      const footer=page.locator("footer").filter({hasText:"Prior-year available records"});
-      await footer.scrollIntoViewIfNeeded();
-      assert.ok(await footer.isVisible(),"comparison footnote remains reachable");
+    };
+    await assertAllOnScreen();
+    if(width===390&&height===844&&count===10&&businessDate==="2027-03-15") {
+      if(process.env.SCREENSHOT_DIR) await page.screenshot({path:process.env.SCREENSHOT_DIR+"/portrait.png"});
+      await page.setViewportSize({width:844,height:390});
+      await assertAllOnScreen();
+      if(process.env.SCREENSHOT_DIR) await page.screenshot({path:process.env.SCREENSHOT_DIR+"/landscape.png"});
+      await page.setViewportSize({width:1920,height:1080});
+      await assertAllOnScreen();
+      if(process.env.SCREENSHOT_DIR) await page.screenshot({path:process.env.SCREENSHOT_DIR+"/desktop.png"});
     }
     assert.deepEqual(errors,[]);
     console.log("PASS",businessDate,width+"x"+height);
