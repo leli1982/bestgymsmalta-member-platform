@@ -8,10 +8,7 @@ export type OrderPushPayload = {
 const LIVE_STAFF_ORIGIN = "https://members.bestgymsmalta.com";
 const LIVE_DATABASE_URL = "https://jsuolemirhivqhjbjetv.supabase.co";
 
-type PushUrlEnvironment = {
-  SUPABASE_URL?: string;
-  NEXT_PUBLIC_SUPABASE_URL?: string;
-};
+type PushUrlEnvironment = Readonly<Record<string, string | undefined>>;
 
 // A push subscription belongs to the origin that enrolled the browser, not
 // necessarily our current deployment. Always point LIVE database notifications
