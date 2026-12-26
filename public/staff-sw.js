@@ -98,21 +98,32 @@ self.addEventListener("push", (event) => {
   );
 });
 
+// Production notifications may be received by a worker originally installed
+// on a deployment alias. Explicit canonical URLs must open a new window when
+// no window on the destination origin is visible to this worker.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = new URL(event.notification.data?.url || "/staff", self.location.origin).href;
+  const canonicalOrigin = "https://members.bestgymsmalta.com";
+  let targetUrl = new URL("/staff", self.location.origin);
+  try {
+    const requested = new URL(event.notification.data?.url || "/staff", self.location.origin);
+    if (requested.origin === self.location.origin || requested.origin === canonicalOrigin) targetUrl = requested;
+  } catch { /* malformed destinations fall back to the staff home */ }
 
-  event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
-      for (const client of windowClients) {
-        if ("focus" in client && client.url.startsWith(self.location.origin)) {
-          if ("navigate" in client) client.navigate(targetUrl);
-          return client.focus();
-        }
-      }
-      return clients.openWindow ? clients.openWindow(targetUrl) : undefined;
-    })
-  );
+  event.waitUntil((async () => {
+    const windowClients = await clients.matchAll({ type: "window", includeUncontrolled: true });
+    const exact = windowClients.find(client => client.url === targetUrl.href && "focus" in client);
+    if (exact) return exact.focus();
+    for (const client of windowClients) {
+      if (!("focus" in client) || !("navigate" in client)) continue;
+      try {
+        if (new URL(client.url).origin !== targetUrl.origin) continue;
+        const navigated = await client.navigate(targetUrl.href);
+        if (navigated) return navigated.focus();
+      } catch { /* open a new window if navigation fails */ }
+    }
+    return clients.openWindow ? clients.openWindow(targetUrl.href) : undefined;
+  })());
 });
 
 self.addEventListener("fetch", (event) => {

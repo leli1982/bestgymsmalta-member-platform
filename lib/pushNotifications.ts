@@ -1,6 +1,6 @@
 import webpush from "web-push";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
-import { buildOrderPushPayload } from "@/lib/pushNotificationsCore";
+import { buildOrderPushPayload, resolveStaffPushUrl } from "@/lib/pushNotificationsCore";
 
 export type StoredPushConfig = {
   publicKey: string;
@@ -117,7 +117,8 @@ export async function sendOperationalOrderPush(input: {
     settings.vapid_private_key
   );
 
-  const payload = JSON.stringify(buildOrderPushPayload(input));
+  const orderPayload = buildOrderPushPayload(input);
+  const payload = JSON.stringify({ ...orderPayload, url: resolveStaffPushUrl(orderPayload.url, process.env) });
   let sent = 0;
   let failed = 0;
 

@@ -1,5 +1,6 @@
 import webpush from "web-push";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
+import { resolveStaffPushUrl } from "@/lib/pushNotificationsCore";
 
 // The approval inbox is the durable notification. Push is best-effort and
 // targets only active Super Admin accounts with existing enrolled devices.
@@ -34,7 +35,7 @@ export async function sendVoucherApprovalPush(input: {
   const payload = JSON.stringify({
     title: "Voucher approval required",
     body: `${input.gymName} · ${input.voucherCode}`,
-    url: "/staff/admin/voucher-approvals",
+    url: resolveStaffPushUrl("/staff/admin/voucher-approvals", process.env),
     tag: `bgm-voucher-approval-${input.requestId}`,
   });
 
