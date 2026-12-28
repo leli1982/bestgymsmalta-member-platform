@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 type Member = {
   id: string; memberNumber: string; fullName: string; email: string; updatedAt: string;
   status: string; archivedAt: string | null; archivedReason: string | null;
+  activeBan?: {id:string;reason:string;bannedAt:string;dateOfBirth:string|null}|null;
+  dateOfBirth?:string;
 };
 type Assessment = {
   eligible: boolean; blockers: string[]; memberNumber: string; fullName: string;
@@ -19,6 +21,7 @@ export default function SuperAdminMemberAccountActions({
   member, disabled, otherEditsPending, onBusyChange, onUpdated,
 }: Props) {
   const [reason, setReason] = useState("");
+  const [banReason,setBanReason]=useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -27,7 +30,7 @@ export default function SuperAdminMemberAccountActions({
   const [confirmedNumber, setConfirmedNumber] = useState("");
   const [resendingEmail, setResendingEmail] = useState(false);
   useEffect(() => {
-    setReason(""); setError(""); setMessage(""); setAssessment(null); setConfirmedNumber("");
+    setReason(""); setBanReason(""); setError(""); setMessage(""); setAssessment(null); setConfirmedNumber("");
   }, [member.id]);
   useEffect(() => {
     setAssessment(null); setConfirmedNumber("");
@@ -35,8 +38,26 @@ export default function SuperAdminMemberAccountActions({
   const archived = member.status === "archived";
   const blocked = busy || disabled || otherEditsPending || loadingAssessment;
 
+  async function changeBan(action:"ban"|"lift") {
+    if(blocked || !banReason.trim()) return;
+    if(!window.confirm((action==="ban"?"Permanently ban ":"Lift the ban for ")+member.fullName+" ("+member.memberNumber+")? "+
+      (action==="ban"?"Gym access, app access and the exact member account are blocked. Staff see the reason and suspected identity.":"The account stays archived until separately restored."))) return;
+    setBusy(true);onBusyChange(true);setError("");setMessage("");
+    try {
+      const response=await fetch("/api/system/admin/members/"+encodeURIComponent(member.id)+"/ban",{
+        method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action,expectedUpdatedAt:member.updatedAt,reason:banReason.trim()}),
+      });
+      const data=await response.json();
+      if(!response.ok||data.ok!==true) throw new Error(data.error||"No member ban change was confirmed.");
+      setBanReason("");await onUpdated();
+      setMessage(action==="ban"?"Member banned and audited. Access and exact-account renewals are blocked.":"Ban lifted and audited. The member remains archived.");
+    } catch(caught) {setError(caught instanceof Error?caught.message:"Could not change member ban.");}
+    finally {setBusy(false);onBusyChange(false);}
+  }
+
   async function changeStatus(action: "archive" | "restore") {
-    if (blocked || (action === "archive" && !reason.trim())) return;
+    if (blocked || (action === "restore" && member.activeBan) || (action === "archive" && !reason.trim())) return;
     const prompt = action === "archive"
       ? "Archive " + member.fullName + " (" + member.memberNumber + ")? Their gym and app access will stop. Payment, audit and visit history remain."
       : "Restore " + member.fullName + " (" + member.memberNumber + ")? This never renews an expired or cancelled membership.";
@@ -127,8 +148,18 @@ export default function SuperAdminMemberAccountActions({
       {otherEditsPending && <p className="mt-3 text-sm font-semibold text-amber-800">
         Save or discard all unsaved profile, gym, date or cancellation changes first.
       </p>}
+      <div className="mt-4 rounded-2xl border-2 border-red-300 bg-red-50 p-4">
+        <h3 className="text-lg font-black text-red-900">{member.activeBan?"PERMANENTLY BANNED":"Ban member"}</h3>
+        {member.activeBan?<p className="mt-2 whitespace-pre-wrap text-sm font-bold text-red-900">Current reason: {member.activeBan.reason}</p>:<p className="mt-2 text-sm text-red-900">Blocks this account across all gyms. Staff review matching name, surname and date of birth before taking payment.</p>}
+        {!member.dateOfBirth&&!member.activeBan&&<p className="mt-2 font-bold text-amber-900">Date of birth is missing. Only the exact BGM account can be matched until the identity is recorded.</p>}
+        <label className="mt-3 block text-sm font-bold text-zinc-900">{member.activeBan?"Reason for lifting ban (required)":"Ban reason — visible to staff (required)"}
+          <textarea value={banReason} maxLength={500} rows={2} onChange={event=>setBanReason(event.target.value)} disabled={blocked}
+            className="mt-2 block w-full rounded-xl border border-red-300 bg-white p-3 text-zinc-900"/>
+        </label>
+        <button type="button" disabled={blocked||!banReason.trim()} onClick={()=>void changeBan(member.activeBan?"lift":"ban")} className="mt-3 rounded-xl bg-red-800 px-5 py-3 font-black text-white disabled:opacity-40">{member.activeBan?"Lift member ban":"Ban member"}</button>
+      </div>
       {archived ? (
-        <button type="button" disabled={blocked} onClick={() => void changeStatus("restore")}
+        <button type="button" disabled={blocked || Boolean(member.activeBan)} onClick={() => void changeStatus("restore")}
           className="mt-4 rounded-xl bg-orange-600 px-5 py-3 text-sm font-black text-white disabled:opacity-50">
           {busy ? "Working…" : "Restore member record"}
         </button>

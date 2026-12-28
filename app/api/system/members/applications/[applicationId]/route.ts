@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { staffBanMatch, type MemberBanMatch } from "@/lib/memberBanTypes";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireSystemPermission } from "@/lib/systemAuth";
 import { broadcastStaffMembershipRefresh } from "@/lib/staffRealtime";
@@ -313,8 +314,14 @@ export async function GET(
       (activeCardsResult.data || []).map((card) => [card.member_id, card])
     );
 
+    const banResult = ["activated","cancelled"].includes(application.status)
+      ? {data:[],error:null} : await supabase.rpc("bgm_get_pending_ban_matches",{p_application_id:applicationId});
+    if(banResult.error) throw banResult.error;
+    const canViewBanPhoto=auth.context.isSuperAdmin||auth.context.permissions.includes("members.photos.view");
+    const banMatches=(Array.isArray(banResult.data)?banResult.data as MemberBanMatch[]:[]).map(match=>staffBanMatch(match,canViewBanPhoto));
     return NextResponse.json({
       application: {
+        banMatches,
         id: application.id,
         reference: application.application_reference,
         kind: application.application_kind,
@@ -422,7 +429,7 @@ export async function GET(
           };
         }),
       },
-    });
+    },{headers:{"Cache-Control":"private, no-store, max-age=0"}});
   } catch (error) {
     console.error(error);
     return NextResponse.json(

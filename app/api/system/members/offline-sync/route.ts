@@ -649,6 +649,13 @@ export async function POST(request: NextRequest) {
 
     await attachPhotos(supabase, form, clientSubmissionId, participantIds, auth.context.systemUserId, gymId, staffName);
 
+    const banMatches=await supabase.rpc("bgm_get_pending_ban_matches",{p_application_id:applicationId});
+    if(banMatches.error) throw banMatches.error;
+    if(Array.isArray(banMatches.data)&&banMatches.data.length>0) {
+      // The offline transaction may already have taken payment. Keep it staged and
+      // send it to the existing manual identity-review queue, never auto-activate.
+      decision={action:"review_required",reason:"possible_renewal"};
+    }
     if (decision.action === "review_required") {
       const resultPayload = {
         ok: true,
@@ -677,8 +684,9 @@ export async function POST(request: NextRequest) {
       p_activation_staff_name: staffName,
       p_system_user_id: auth.context.systemUserId,
     });
-    if (activation.error) throw activation.error;
-    const activationData = asRecord(activation.data);
+    const blockedByBan=Boolean(activation.error&&/Member ban review required/i.test(activation.error.message||""));
+    if (activation.error&&!blockedByBan) throw activation.error;
+    const activationData = blockedByBan?{offlineIdentityConflict:true,reason:"possible_renewal"}:asRecord(activation.data);
     if (activationData.offlineIdentityConflict === true) {
       const reason = clean(activationData.reason) === "possible_renewal"
         ? "possible_renewal"

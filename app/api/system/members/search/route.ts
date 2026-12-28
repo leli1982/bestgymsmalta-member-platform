@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { staffBanMatch, type MemberBanMatch } from "@/lib/memberBanTypes";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireSystemPermission } from "@/lib/systemAuth";
 import { todayMaltaDate } from "@/lib/maltaDate";
@@ -244,6 +245,13 @@ export async function GET(request: NextRequest) {
     parseMembershipNumber(normalizedMemberNumber) !== null
       ? normalizedMemberNumber
       : query;
+  if(parseMembershipNumber(normalizedMemberNumber)!==null) {
+    const match=await supabase.rpc("bgm_member_ban_lookup",{p_number:exactMemberNumber});
+    if(match.error) return NextResponse.json({error:"Could not verify member eligibility. Please retry."},{status:503});
+    if(match.data) return NextResponse.json({candidates:[],banMatch:staffBanMatch(match.data as MemberBanMatch,canViewOfficialPhoto),
+      exactMembershipNumber:true,page:1,limit,total:0,filter:requestedStatus,hasMore:false},
+      {headers:{"Cache-Control":"private, no-store, max-age=0"}});
+  }
   const exactResult = await supabase
     .from("bgm_members")
     .select(MEMBER_SEARCH_FIELDS)

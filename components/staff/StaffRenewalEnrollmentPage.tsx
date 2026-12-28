@@ -4,6 +4,8 @@ import EuropeanDateInput from "@/components/ui/EuropeanDateInput";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import MemberBanWarning from "@/components/staff/MemberBanWarning";
+import type { MemberBanMatch } from "@/lib/memberBanTypes";
 import StaffMembershipReviewModal from "@/components/staff/StaffMembershipReviewModal";
 import { calculateMembershipExpiry } from "@/lib/membershipEnrollmentCore";
 import { isUnder16On, isUnder18On } from "@/lib/membershipRegistrationCore";
@@ -225,6 +227,7 @@ export default function MembershipEnrollmentPage() {
     blankParticipant(),
   ]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [banMatch,setBanMatch]=useState<MemberBanMatch|null>(null);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [selectedRenewalCandidates, setSelectedRenewalCandidates] = useState<Candidate[]>([]);
   const [searching, setSearching] = useState(false);
@@ -478,6 +481,7 @@ export default function MembershipEnrollmentPage() {
         setError(data.error || "Could not search members.");
         return;
       }
+      if(data.banMatch) {setCandidates([]);setBanMatch(data.banMatch);return;}
       setCandidates(Array.isArray(data.candidates) ? data.candidates : []);
       if (!data.candidates?.length) setMessage("No matching members found.");
     } catch {
@@ -588,6 +592,7 @@ export default function MembershipEnrollmentPage() {
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Could not load the selected member.");
+        if(data.banMatch) {setCandidates([]);setBanMatch(data.banMatch);return;}
         const candidates = Array.isArray(data.candidates) ? data.candidates as Candidate[] : [];
         const selected = candidates.find((candidate) => candidate.memberNumber === memberNumber) || candidates[0];
         if (!selected) {
@@ -715,6 +720,7 @@ export default function MembershipEnrollmentPage() {
       });
       const data = await response.json();
       if (!response.ok) {
+        if(data.banMatch) setBanMatch(data.banMatch);
         setError(data.error || "Could not submit membership application.");
         return;
       }
@@ -777,6 +783,7 @@ export default function MembershipEnrollmentPage() {
 
   return (
     <main className="min-h-screen bg-zinc-100 px-4 py-6 text-zinc-900 sm:px-8 sm:py-8">
+      {banMatch&&<MemberBanWarning key={banMatch.banId} match={banMatch} superAdmin={user.isSuperAdmin} onClose={()=>{setBanMatch(null);setSearchQuery("");}}/>}
       <div className="mx-auto max-w-5xl space-y-5">
         <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm print:border-0 print:shadow-none">
           <div>

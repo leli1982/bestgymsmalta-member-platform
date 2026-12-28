@@ -22,6 +22,7 @@ type Member = MemberProfileDraft & {
   photoUrl: string | null; updatedAt: string;
   cancellationEffectiveDate: string | null; cancellationReason: string; cancellationRecordedAt: string | null;
   archivedAt: string | null; archivedReason: string | null;
+  activeBan?: {id:string;reason:string;bannedAt:string;dateOfBirth:string|null} | null;
 };
 type Membership = {
   id: string; role: string; membershipType: string; duration: string;

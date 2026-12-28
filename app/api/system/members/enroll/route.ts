@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { staffBanMatch, type MemberBanMatch } from "@/lib/memberBanTypes";
 import {
   buildEnrollmentIdentityAction,
   requireStaffName,
@@ -472,7 +473,7 @@ export async function POST(request: NextRequest) {
     if (kind === "renewal") {
       const memberResult = await supabase
         .from("bgm_members")
-        .select("id, status, membership_expiry, date_of_birth")
+        .select("id, member_number, status, membership_expiry, date_of_birth")
         .in("id", renewalMemberIds);
 
       if (memberResult.error) throw memberResult.error;
@@ -483,6 +484,14 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      // A member might have been banned after selection from the staff search.
+      for(const member of memberResult.data||[]) {
+        const match=await supabase.rpc("bgm_member_ban_lookup",{p_number:member.member_number});
+        if(match.error) throw match.error;
+        if(match.data) return NextResponse.json({error:"This member account is permanently banned.",
+          banMatch:staffBanMatch(match.data as MemberBanMatch,auth.context.isSuperAdmin||auth.context.permissions.includes("members.photos.view"))},
+          {status:409,headers:{"Cache-Control":"private, no-store, max-age=0"}});
+      }
       // Known dates of birth remain immutable on renewal. When a legacy
       // member has no DOB, staff can enter and verify it in the same form,
       // so guardian and couples eligibility are still checked correctly.
