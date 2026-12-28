@@ -49,6 +49,10 @@ try {
   } }); });
   await context.route("**/api/system/members/search**", route => {
     const query = new URL(route.request().url()).searchParams.get("q");
+    if(query==="BGMTESTBAN") return route.fulfill({json:{candidates:[],banMatch:{
+      banId:"synthetic-ban",memberId:"synthetic-member",memberNumber:"BGMTESTBAN",
+      fullName:"Fictional Banned Member",dateOfBirth:"1990-01-01",reason:"Fictional conduct reason",hasPhoto:false,hardMatch:true
+    }}});
     if (query === "BGMTESTACTIVE") return route.fulfill({ json: {
       candidates: [{ id: "existing-active-test", memberNumber: "BGMTESTACTIVE",
         fullName: "Fictional Active Adult", firstName: "Fictional", lastName: "Active Adult",
@@ -71,6 +75,14 @@ try {
   });
   page = await context.newPage();
   page.on("pageerror", err => errors.push(err.message));
+  await page.goto(origin+"/staff/members/enroll?kind=renewal&memberNumber=BGMTESTBAN");
+  const exactWarning=page.getByRole("dialog",{name:"PERMANENTLY BANNED MEMBER"});
+  await exactWarning.waitFor();
+  await exactWarning.getByText("Fictional conduct reason",{exact:true}).waitFor();
+  await exactWarning.getByText("Photo unavailable",{exact:true}).waitFor();
+  assert.equal(await exactWarning.getByRole("button",{name:"Different person — please proceed"}).count(),0);
+  await exactWarning.getByRole("button",{name:"Decline / search for another person"}).click();
+  assert.equal(submitted,null,"exact banned account must not submit");
   // Reproduce the reported deep link: an active existing member is preselected
   // before the staff member touches the duration field. No save or payment.
   await page.goto(origin + "/staff/members/enroll?kind=renewal&memberNumber=BGMTESTACTIVE");
@@ -120,3 +132,4 @@ try {
   if (browser) await browser.close();
   server.kill("SIGTERM");
 }
+

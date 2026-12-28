@@ -4,6 +4,8 @@ import { voucherExtensionLabel } from "@/lib/voucherDurationCore";
 import { formatEuropeanDate, formatEuropeanDateTime } from "@/lib/europeanDate";
 
 import EuropeanDateInput from "@/components/ui/EuropeanDateInput";
+import MemberBanWarning from "@/components/staff/MemberBanWarning";
+import type { MemberBanMatch } from "@/lib/memberBanTypes";
 import StaffVoucherSelect from "@/components/staff/StaffVoucherSelect";
 import StaffVoucherApprovalStatus from "@/components/staff/StaffVoucherApprovalStatus";
 import type { VoucherApprovalStatus } from "@/lib/voucherApprovalCore";
@@ -96,6 +98,7 @@ type Application = {
   reviewedBySystemUserId: string | null;
   printConfirmedAt: string | null;
   participants: Participant[];
+  banMatches?:MemberBanMatch[];
 };
 
 type PricePreview = {
@@ -191,6 +194,8 @@ export default function StaffMembershipReviewModal({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState(false);
+  const [banReviewBusy,setBanReviewBusy]=useState(false);
+  const [banReviewError,setBanReviewError]=useState("");
   const [error, setError] = useState("");
   const [scanParticipantId, setScanParticipantId] = useState<string | null>(null);
   const [barcodeValue, setBarcodeValue] = useState("");
@@ -243,6 +248,7 @@ export default function StaffMembershipReviewModal({
     setPaymentRecoveryRequired(false);
     setForm(snapshot);
     setOriginal(JSON.stringify(snapshot));
+    return next;
   }, [applicationId]);
 
   useEffect(() => {
@@ -450,6 +456,7 @@ export default function StaffMembershipReviewModal({
   }
 
   async function saveReviewIfDirty() {
+    if(application?.banMatches?.length) return false;
     if (!form || !dirty) return true;
     if (needsReview) {
       setError("Confirm the online application review before proceeding to completion.");
@@ -469,9 +476,9 @@ export default function StaffMembershipReviewModal({
       );
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not save membership review.");
-      await loadDetail();
+      const latest=await loadDetail();
       await onChanged();
-      return true;
+      return Boolean(latest&&!latest.banMatches?.length);
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -710,6 +717,8 @@ export default function StaffMembershipReviewModal({
   async function openPaymentPrompt() {
     if (paymentRecoveryRequired) return;
     if (!(await saveReviewIfDirty())) return;
+    // Recheck immediately before the payment prompt, including a ban added after opening the application.
+    try {const current=await loadDetail();if(!current||current.banMatches?.length) return;}catch {setError("Could not verify current membership eligibility. Do not collect payment.");return;}
     if (dirty) { setDiscountPreview(null); setDiscountCode(""); }
     setError("");
     setPaymentPrompt(true);
@@ -816,8 +825,8 @@ export default function StaffMembershipReviewModal({
       if (!legacyOffline) {
         setPaymentPrompt(false);
         setPaymentRecoveryRequired(true);
-        await loadDetail().catch(()=>{});
       }
+      await loadDetail().catch(()=>{});
       setError(requestError instanceof Error ? requestError.message : "Could not confirm payment status. Reload before accepting payment again.");
     } finally {
       setActing(false);
@@ -844,6 +853,31 @@ export default function StaffMembershipReviewModal({
       setError(caught instanceof Error ? caught.message : "Could not confirm activation. Reload before retrying.");
     } finally {setActing(false);}
   }
+
+  async function decideBan(match:MemberBanMatch,decision:"same_person"|"different_person") {
+    if(banReviewBusy||!match.participantId||!match.revision) return;
+    if(decision==="different_person"&&match.hardMatch) return;
+    setBanReviewBusy(true);setBanReviewError("");
+    try {
+      const response=await fetch("/api/system/members/applications/"+encodeURIComponent(applicationId)+"/ban-review",{
+        method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({banId:match.banId,participantId:match.participantId,decision,revision:match.revision}),
+      });
+      const data=await response.json();
+      if(!response.ok||data.ok!==true) throw new Error(data.error||"Could not confirm the ban review.");
+      await onChanged();
+      if(data.declined&&!data.paymentReviewRequired){onClose();return;}
+      await loadDetail();
+      if(data.paymentReviewRequired) setBanReviewError("Declined. Do not activate or alter payment. Contact management.");
+    } catch(caught) {setBanReviewError(caught instanceof Error?caught.message:"Could not confirm ban review. Reload the application.");}
+    finally{setBanReviewBusy(false);}
+  }
+
+  const pendingBan=application?.banMatches?.[0];
+  if(pendingBan&&!activeConfirmation) return <MemberBanWarning key={pendingBan.banId+":"+pendingBan.participantId}
+    match={pendingBan} busy={banReviewBusy} error={banReviewError}
+    paymentRecorded={Boolean(application?.paymentReceivedAt||application?.source==="offline_staff"||paidPending)}
+    onDecision={decision=>void decideBan(pendingBan,decision)} onClose={onClose}/>;
 
   if (activeConfirmation) {
     const primary = application?.participants[0];

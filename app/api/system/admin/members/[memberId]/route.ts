@@ -158,6 +158,9 @@ export async function GET(
     if (voucherResult.error) throw voucherResult.error;
     if (legacyCorrectionResult.error) throw legacyCorrectionResult.error;
 
+    const banResult = await db.from("bgm_member_bans").select("id,reason,banned_at,date_of_birth")
+      .eq("member_id",memberId).is("lifted_at",null).maybeSingle();
+    if(banResult.error) throw banResult.error;
     return NextResponse.json({
       member: {
         id: member.id,
@@ -188,6 +191,7 @@ export async function GET(
         cancellationRecordedAt: member.cancellation_recorded_at || null,
         archivedAt: member.archived_at || null,
         archivedReason: member.archived_reason || null,
+        activeBan: banResult.data ? {id:banResult.data.id,reason:banResult.data.reason,bannedAt:banResult.data.banned_at,dateOfBirth:banResult.data.date_of_birth} : null,
         enrollmentDate: member.enrollment_date || null,
         membershipPeriod: member.membership_period || null,
         enrollmentGymId: member.enrollment_gym_id || null,

@@ -1,5 +1,7 @@
 "use client";
 
+import MemberBanWarning from "@/components/staff/MemberBanWarning";
+import type { MemberBanMatch } from "@/lib/memberBanTypes";
 import { formatEuropeanDate } from "@/lib/europeanDate";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -30,6 +32,7 @@ type StaffMember = {
 
 type SearchResponse = {
   candidates?: StaffMember[];
+  banMatch?: MemberBanMatch;
   hasMore?: boolean;
   total?: number;
   page?: number;
@@ -62,6 +65,7 @@ function statusLabel(classification: Classification) {
 
 export default function StaffMemberBrowser({ focusToken = 0, canRenew = false, canEdit = false, isSuperAdmin = false }: Props) {
   const [query, setQuery] = useState("");
+  const [banMatch,setBanMatch]=useState<MemberBanMatch|null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [members, setMembers] = useState<StaffMember[]>([]);
   const [loading, setLoading] = useState(true);
@@ -106,6 +110,8 @@ export default function StaffMemberBrowser({ focusToken = 0, canRenew = false, c
         });
         const data = (await response.json()) as SearchResponse;
         if (!response.ok) throw new Error(data.error || "Could not load members.");
+        setBanMatch(data.banMatch||null);
+        if(data.banMatch) setSelected(null);
         setMembers(data.candidates || []);
         setTotal(Number.isFinite(data.total) ? Number(data.total) : (data.candidates || []).length);
         setHasMore(Boolean(data.hasMore));
@@ -141,6 +147,7 @@ export default function StaffMemberBrowser({ focusToken = 0, canRenew = false, c
 
   return (
     <section id="staff-members" className="rounded-3xl border border-zinc-200 bg-white shadow-sm">
+      {banMatch&&<MemberBanWarning key={banMatch.banId} match={banMatch} superAdmin={isSuperAdmin} onClose={()=>{setBanMatch(null);setQuery("");setPage(1);}}/>}
       <div className="border-b border-zinc-200 p-5 sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
