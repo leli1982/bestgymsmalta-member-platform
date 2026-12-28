@@ -114,6 +114,25 @@ try {
     dateEdit = { ...dateEdit, expectedMembershipUpdatedAt: member.updatedAt };
     return route.fulfill({ json: { ok: true, changed: true, effectiveDate: member.cancellationEffectiveDate, updatedAt: member.updatedAt } });
   });
+  const banCommands = [];
+  await context.route("**/api/system/admin/members/" + memberId + "/ban", async (route) => {
+    const command = route.request().postDataJSON();
+    assert.equal(route.request().method(), "POST");
+    assert.equal(command.expectedUpdatedAt, member.updatedAt);
+    assert.deepEqual(Object.keys(command).sort(), ["action", "expectedUpdatedAt", "reason"]);
+    banCommands.push(command);
+    if (command.action === "ban") {
+      assert.equal(command.reason, "Fictional conduct reason");
+      member = { ...member, status:"archived", archivedAt:"2026-09-23T12:02:00.000Z",
+        archivedReason:"Member banned by Super Admin",updatedAt:"2026-09-23T12:02:00.000Z",
+        activeBan:{id:"synthetic-ban",reason:command.reason,bannedAt:"2026-09-23T12:02:00.000Z",dateOfBirth:member.dateOfBirth} };
+    } else {
+      assert.equal(command.action,"lift");
+      assert.equal(command.reason,"Fictional management review");
+      member = {...member,activeBan:null,updatedAt:"2026-09-23T12:03:00.000Z"};
+    }
+    return route.fulfill({json:{ok:true,active:command.action==="ban"}});
+  });
   const accountStatusCommands = [];
   await context.route("**/api/system/admin/members/" + memberId + "/account-status", async (route) => {
     const command = route.request().postDataJSON();
@@ -254,9 +273,23 @@ try {
   await page.getByRole("button", { name: "Check permanent-delete eligibility" }).click();
   await page.getByText("Membership contracts and existing audit history.").waitFor();
   assert.equal(await page.getByRole("button", { name: "Delete member permanently", exact: true }).count(), 0);
+  const banButton=page.getByRole("button",{name:"Ban member",exact:true});
+  assert.equal(await banButton.isEnabled(),false,"reason is mandatory");
+  await page.getByLabel("Ban reason — visible to staff (required)").fill("Fictional conduct reason");
+  await banButton.click();
+  await page.getByText("PERMANENTLY BANNED",{exact:true}).waitFor();
+  await page.getByText("Current reason: Fictional conduct reason",{exact:true}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"Restore member record"}).isEnabled(),false,"banned account cannot be restored");
+  await page.screenshot({path:artifacts+"/member-banned-390.png",fullPage:true});
+  await page.getByLabel("Reason for lifting ban (required)").fill("Fictional management review");
+  await page.getByRole("button",{name:"Lift member ban",exact:true}).click();
+  await page.getByText("Ban lifted and audited. The member remains archived.",{exact:true}).waitFor();
+  assert.equal(member.status,"archived");
+  assert.deepEqual(banCommands.map(x=>x.action),["ban","lift"]);
   assert.deepEqual(clientErrors, []);
   console.log("PASS member profile, physical card replacement, gym, dates, cancellation, Super Admin-only account archive/restore and blocked deletion with fictional data");
 } finally {
   if (browser) await browser.close();
   server.kill("SIGTERM");
 }
+

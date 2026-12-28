@@ -56,6 +56,11 @@ let activated = false;
 let voucherApproved = false;
 const applicationId = "app-browser";
 const participantId = "participant-browser";
+let banMatches=[{banId:"synthetic-ban",participantId,participantOrder:1,memberId:"fictional-banned-member",
+  memberNumber:"BGMTESTBAN",fullName:"Browser Queue Member",dateOfBirth:"1990-01-01",
+  reason:"Fictional conduct reason",hasPhoto:true,photoUrl:`/api/system/members/photo?applicationMemberId=${participantId}&inline=1`,
+  hardMatch:false,declined:false,revision:"0123456789abcdef0123456789abcdef"}];
+let banReviewCalls=0;
 
 function queueApplication() {
   return {
@@ -85,6 +90,7 @@ function queueApplication() {
 
 function applicationDetail() {
   return {
+    banMatches,
     id: applicationId,
     reference: "BGMAPP-BROWSER",
     kind: "new",
@@ -301,6 +307,13 @@ try {
     });
   });
 
+  await page.route(`**/api/system/members/applications/${applicationId}/ban-review`,route=>{
+    assert.equal(route.request().method(),"POST");
+    assert.deepEqual(route.request().postDataJSON(),{banId:"synthetic-ban",participantId,decision:"different_person",revision:"0123456789abcdef0123456789abcdef"});
+    banReviewCalls++;
+    banMatches=[];
+    return route.fulfill({json:{ok:true,declined:false,paymentReviewRequired:false}});
+  });
   await page.route(`**/api/system/members/applications/${applicationId}`, async (route) => {
     if (route.request().method() === "PATCH") {
       const payload = route.request().postDataJSON();
@@ -461,7 +474,16 @@ try {
   await page.getByRole("button", { name: "ALL", exact: true }).click();
 
   await page.getByText("Browser Queue Member", { exact: true }).click();
+  const banWarning=page.getByRole("dialog",{name:"SUSPECTED BANNED PERSON"});
+  await waitVisible(banWarning);
+  await waitVisible(banWarning.getByText("Fictional conduct reason",{exact:true}));
+  await waitVisible(banWarning.getByRole("img",{name:"Recorded member photograph"}));
+  await waitVisible(banWarning.getByRole("button",{name:"Same person — decline membership"}));
+  assert.equal(await page.getByRole("button",{name:"CONFIRM REVIEW → CONTINUE",exact:true}).count(),0);
+  await page.screenshot({path:artifacts+"/member-ban-warning.png",fullPage:true});
+  await banWarning.getByRole("button",{name:"Different person — please proceed"}).click();
   await waitVisible(page.getByRole("heading", { name: "Review online application", exact: true }));
+  assert.equal(banReviewCalls,1);
   await waitVisible(page.getByRole("button", { name: "CONFIRM REVIEW → CONTINUE", exact: true }));
   // The global scanner must interrupt another Staff popup without losing
   // the current applicant review or changing a focused checkbox.
@@ -596,3 +618,4 @@ try {
   if (browser) await browser.close();
   server.kill("SIGTERM");
 }
+
