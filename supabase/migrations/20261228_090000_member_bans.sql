@@ -221,7 +221,9 @@ create or replace function public.bgm_assert_member_ban_clear(p_application_id u
 returns void language plpgsql security definer set search_path='' as $$
 begin
   if p_application_id is null then return; end if;
-  perform pg_advisory_xact_lock(28401,781);
+  -- Payment/activation gates read shared ban state concurrently across gyms.
+  -- Ban and review mutations take the exclusive lock on the same key.
+  perform pg_advisory_xact_lock_shared(28401,781);
   if jsonb_array_length(public.bgm_get_pending_ban_matches(p_application_id)) > 0 then
     raise exception 'Member ban review required. Do not collect payment or activate; open the staff review.';
   end if;
