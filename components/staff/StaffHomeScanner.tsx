@@ -3,6 +3,7 @@
 import { formatEuropeanDate } from "@/lib/europeanDate";
 import { getGrantedRenewalDaysRemaining } from "@/lib/staffScanRenewalCore";
 import StaffScanRenewalBanner from "@/components/staff/StaffScanRenewalBanner";
+import StaffScanBanBanner from "@/components/staff/StaffScanBanBanner";
 
 import { useEffect, useRef, useState } from "react";
 import { Barcode, CheckCircle2, XCircle } from "lucide-react";
@@ -25,6 +26,7 @@ type ScanResponse = {
     | "granted"
     | "expired"
     | "inactive"
+    | "banned"
     | "restricted_gym"
     | "unknown_card"
     | "unknown_member"
@@ -32,6 +34,7 @@ type ScanResponse = {
     | "invalid_barcode"
     | "ambiguous_card";
   granted: boolean;
+  banReason?: string | null;
   duplicate?: boolean;
   scannedBarcode?: string;
   credentialKind?: "physical_card" | "member_number" | "legacy_pk_customer" | null;
@@ -62,6 +65,7 @@ type ScanResponse = {
 };
 
 function resultTitle(result: ScanResponse) {
+  if (result.result === "banned") return "PERMANENTLY BANNED";
   if (result.granted) return "ACCESS GRANTED";
   if (result.cardMatches?.length) return "SHARED CARD CONFLICT";
   if (result.result === "expired") return "MEMBERSHIP EXPIRED";
@@ -258,6 +262,7 @@ export default function StaffHomeScanner({ user }: { user: SystemUser }) {
               {resultTitle(result)}
             </h2>
 
+            {result.result === "banned" && <StaffScanBanBanner reason={result.banReason} />}
             {renewalDaysRemaining !== null && result.member?.membershipExpiry && (
                <StaffScanRenewalBanner daysRemaining={renewalDaysRemaining} expiryDate={result.member.membershipExpiry} />
              )}

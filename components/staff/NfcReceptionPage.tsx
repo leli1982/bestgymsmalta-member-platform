@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getOrCreateOfflineDeviceId } from "@/lib/offlineRosterClient";
 import { nfcReceptionPresentation } from "@/lib/nfcReceptionCore";
 import type { NfcAccessResult } from "@/lib/nfcAccessCore";
+import StaffScanBanBanner from "@/components/staff/StaffScanBanBanner";
 
 type SystemUser = {
   id: string;
@@ -19,6 +20,7 @@ type Gym = { id: string; name: string; status?: string };
 
 type ScanResponse = {
   result: NfcAccessResult;
+  banReason?: string | null;
   granted: boolean;
   duplicate?: boolean;
   scannedAt?: string;
@@ -35,6 +37,7 @@ type ScanResponse = {
     enrollmentGymId: string | null;
     enrollmentGymName: string;
     officialPhotoPath: string | null;
+    photoUrl?: string | null;
   };
 };
 
@@ -217,10 +220,14 @@ export default function NfcReceptionPage() {
             )}
           </div>
 
+          {result.result === "banned" && <StaffScanBanBanner reason={result.banReason} />}
           {result.member ? (
             <div className="mt-8 grid gap-6 md:grid-cols-[180px_1fr] md:items-center">
-              <div className="flex aspect-square items-center justify-center rounded-3xl bg-zinc-100 text-6xl font-black text-zinc-300">
+              <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-3xl bg-zinc-100 text-6xl font-black text-zinc-300">
                 {result.member.fullName.slice(0, 1).toUpperCase() || "?"}
+                {result.result === "banned" && result.member.photoUrl && (
+                  <img src={result.member.photoUrl} alt={`${result.member.fullName} photo`} className="absolute inset-0 h-full w-full object-cover" />
+                )}
               </div>
               <div>
                 <h1 className="text-4xl font-black sm:text-5xl">{result.member.fullName}</h1>
@@ -232,7 +239,7 @@ export default function NfcReceptionPage() {
                     <Detail label="Access" value={`${result.member.accessGymName || "Single Gym"} only`} />
                   )}
                   <Detail label="Scanned At" value={result.gym?.name || "BGM Gym"} />
-                  <Detail label="Membership" value={result.member.status.toUpperCase()} />
+                  <Detail label="Membership" value={result.result === "banned" ? "BANNED" : result.member.status.toUpperCase()} />
                 </dl>
               </div>
             </div>
@@ -240,7 +247,7 @@ export default function NfcReceptionPage() {
             <p className="mt-8 text-center text-xl font-bold text-zinc-700">This NFC card is not recognised in the BGM system.</p>
           )}
 
-          {!success && (
+          {!success && result.result !== "banned" && (
             <div className="mt-8 rounded-2xl border-2 border-red-200 bg-red-50 p-5 text-center text-lg font-bold text-red-700">
               DO NOT ALLOW ACCESS until the membership/card issue is resolved.
             </div>

@@ -69,24 +69,26 @@ try {
   await context.route("**/api/system/barcode/scan", (route) => {
     assert.equal(route.request().method(), "POST");
     const code = route.request().postDataJSON().membershipNumber;
-    assert.ok(["BGM0000123", "BGM0000999", "BGM0000777", "BGM0000240", "X06956", "59060154"].includes(code));
+    assert.ok(["BGM0000123", "BGM0000999", "BGM0000777", "BGM0000240", "X06956", "59060154", "BGM0000888", "X099888"].includes(code));
     scans++;
-    const granted = code !== "BGM0000999";
+    const banned = ["BGM0000888", "X099888"].includes(code);
+    const granted = code !== "BGM0000999" && !banned;
     return route.fulfill({
       json: {
-        result: granted ? "granted" : "expired",
+        result: banned ? "banned" : granted ? "granted" : "expired",
+        banReason: banned ? "Fictional test ban reason" : null,
         granted,
         scannedBarcode: code,
         member: {
           id: "member-global-scanner",
-          fullName: granted ? "Active Member" : "Expired Member",
+          fullName: banned ? "Fictional Banned Member" : granted ? "Active Member" : "Expired Member",
           memberNumber: code,
-          status: granted ? "active" : "expired",
+          status: banned ? "archived" : granted ? "active" : "expired",
           membershipExpiry: code === "BGM0000240" ? expiresInSixDays : granted ? "2027-12-31" : "2025-01-01",
           enrollmentGymName: "Birkirkara",
           legacyGym: "Mosta",
           photoRequired: false,
-          photoUrl: null,
+          photoUrl: banned ? "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" : null,
         },
       },
     });
@@ -153,6 +155,22 @@ try {
   await denied.getByRole("button", { name: /Close \/ Return to Staff Task/ }).click();
   assert.equal(await sundriesQuantity.inputValue(), "4");
   assert.equal(await name.inputValue(), "Maria Borg");
+
+  for (const code of ["BGM0000888", "X099888"]) {
+    await name.focus();
+    await sendConfiguredScan(code);
+    const banned = page.getByRole("dialog", { name: "PERMANENTLY BANNED" });
+    await banned.waitFor({ state: "visible", timeout: 15000 });
+    await banned.getByText("Fictional Banned Member", { exact: true }).waitFor();
+    await banned.getByText("Fictional test ban reason", { exact: true }).waitFor();
+    await banned.getByText("DO NOT ALLOW ACCESS OR RENEWAL", { exact: true }).waitFor();
+    await banned.getByRole("img", { name: "Fictional Banned Member photo" }).waitFor();
+    assert.equal(await banned.getByTestId("staff-renewal-due-banner").count(), 0);
+    await page.waitForTimeout(4000);
+    assert.equal(await banned.isVisible(), true, "Ban warning must remain open until dismissed");
+    await banned.getByRole("button", { name: /Close \/ Return to Staff Task/ }).click();
+    assert.equal(await name.inputValue(), "Maria Borg", "A banned scan must preserve the ongoing Staff task");
+  }
 
   // The TEST Bar page is now the live daily sheet. There is intentionally no
   // legacy "Bar Staff name" / manual-submit field, so protect the controls that
@@ -301,7 +319,7 @@ try {
   assert.equal(await barTotal.textContent(), totalBeforeNumericScans,
     "Bar quantity must remain editable after scanning");
 
-  assert.equal(scans, 10, "Every submitted scan must be verified exactly once");
+  assert.equal(scans, 12, "Every submitted scan must be verified exactly once");
   assert.deepEqual(pageErrors, [], "Global scanner must not trigger browser errors");
   console.log("PASS global scanner preserves Sundries and live Bar controls while verifying cards");
 } finally {

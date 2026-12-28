@@ -3,6 +3,7 @@
 import { formatEuropeanDate } from "@/lib/europeanDate";
 import { getGrantedRenewalDaysRemaining } from "@/lib/staffScanRenewalCore";
 import StaffScanRenewalBanner from "@/components/staff/StaffScanRenewalBanner";
+import StaffScanBanBanner from "@/components/staff/StaffScanBanBanner";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import OfficialMemberPhotoCapture from "@/components/staff/OfficialMemberPhotoCapture";
@@ -22,6 +23,7 @@ type BarcodeResult =
   | "granted"
   | "expired"
   | "inactive"
+  | "banned"
   | "restricted_gym"
   | "unknown_card"
   | "unknown_member"
@@ -32,6 +34,7 @@ type BarcodeResult =
 type ScanResponse = {
   cardMatches?: CardConflictMember[];
   result: BarcodeResult;
+  banReason?: string | null;
   granted: boolean;
   duplicate?: boolean;
   scanId?: string;
@@ -97,6 +100,9 @@ function presentation(result: BarcodeResult, accessGymName?: string | null) {
       tone: "warning" as const,
       autoResetMs: 0,
     };
+  }
+  if (result === "banned") {
+    return { title: "PERMANENTLY BANNED", severity: "warning" as const, tone: "warning" as const, autoResetMs: 0 };
   }
   if (result === "inactive") {
     return {
@@ -338,6 +344,7 @@ export default function BarcodeReceptionPage() {
             )}
           </div>
 
+          {result.result === "banned" && <StaffScanBanBanner reason={result.banReason} />}
           {renewalDaysRemaining !== null && result.member?.membershipExpiry && (
              <StaffScanRenewalBanner daysRemaining={renewalDaysRemaining} expiryDate={result.member.membershipExpiry} />
            )}
@@ -388,7 +395,7 @@ export default function BarcodeReceptionPage() {
                     />
                   )}
                 </div>
-                {(result.member.photoRequired || photoLoadFailed) && (
+                {result.result !== "banned" && (result.member.photoRequired || photoLoadFailed) && (
                   <p className="mt-3 rounded-xl bg-amber-50 p-3 text-center text-sm font-black text-amber-800">
                     PHOTO REQUIRED
                   </p>
@@ -433,7 +440,7 @@ export default function BarcodeReceptionPage() {
                   />
                   <Detail
                     label="Membership"
-                    value={result.result === "expired" || result.result === "inactive" ? "EXPIRED" : "ACTIVE"}
+                    value={result.result === "banned" ? "BANNED" : result.result === "expired" || result.result === "inactive" ? "EXPIRED" : "ACTIVE"}
                   />
                 </dl>
               </div>
@@ -490,7 +497,7 @@ export default function BarcodeReceptionPage() {
             </div>
           )}
 
-          {!success && !needsPhoto && (
+          {!success && !needsPhoto && result.result !== "banned" && (
             <div className="mt-8 rounded-2xl border-2 border-red-200 bg-red-50 p-5 text-center text-lg font-bold text-red-700">
               DO NOT ALLOW ACCESS until the membership/card issue is resolved.
             </div>
