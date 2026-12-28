@@ -2,10 +2,12 @@ export type BarcodeAccessResult =
   | "granted"
   | "expired"
   | "inactive"
+  | "banned"
   | "restricted_gym"
   | "unknown_member";
 
 type BarcodeMemberState = {
+  activeBan?: boolean;
   status?: string | null;
   membershipExpiry?: string | null;
   cancellationEffectiveDate?: string | null;
@@ -40,6 +42,8 @@ export function evaluateBarcodeAccess({
   if (!member) {
     return { result: "unknown_member", granted: false };
   }
+
+  if (member.activeBan) return { result: "banned", granted: false };
 
   if (member.cancellationEffectiveDate && member.cancellationEffectiveDate <= today) {
     return { result: "inactive", granted: false };

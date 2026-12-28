@@ -5,6 +5,7 @@ import { evaluateOfflineRosterMember } from "@/lib/offlineAccessCore";
 import { todayMaltaDate } from "@/lib/maltaDate";
 import { getGrantedRenewalDaysRemaining } from "@/lib/staffScanRenewalCore";
 import StaffScanRenewalBanner from "@/components/staff/StaffScanRenewalBanner";
+import StaffScanBanBanner from "@/components/staff/StaffScanBanBanner";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -22,6 +23,7 @@ type StaffUser = {
 
 type AccessResult = {
   result: string;
+  banReason?: string | null;
   granted: boolean;
   offline?: boolean;
   scanId?: string;
@@ -114,6 +116,7 @@ function replayHeldKeys(burst: EditableBurst | null) {
 }
 
 function heading(result: AccessResult) {
+  if (result.result === "banned") return "PERMANENTLY BANNED";
   if (result.granted) return "ACCESS GRANTED";
   if (result.cardMatches?.length) return "SHARED CARD CONFLICT";
   if (result.result === "expired") return "MEMBERSHIP EXPIRED";
@@ -593,6 +596,7 @@ export default function StaffGlobalScanner() {
             <h2 className={`mt-2 text-3xl font-black sm:text-5xl ${granted ? "text-emerald-700" : "text-red-700"}`}>
               {heading(result)}
             </h2>
+            {result.result === "banned" && <StaffScanBanBanner reason={result.banReason} />}
             {renewalDaysRemaining !== null && result.member?.membershipExpiry && (
               <StaffScanRenewalBanner daysRemaining={renewalDaysRemaining} expiryDate={result.member.membershipExpiry} />
             )}
@@ -637,7 +641,7 @@ export default function StaffGlobalScanner() {
                       <p className="mt-1 font-semibold text-zinc-600">Original gym: {result.member.legacyGym || "Not recorded"}</p>
                     </>
                   )}
-                  <p className="mt-1 text-sm font-semibold text-zinc-500">Status: {result.result === "expired" || result.result === "inactive" ? "EXPIRED" : "ACTIVE"}</p>
+                  <p className="mt-1 text-sm font-semibold text-zinc-500">Status: {result.result === "banned" ? "BANNED" : result.result === "expired" || result.result === "inactive" ? "EXPIRED" : "ACTIVE"}</p>
                 </div>
               </div>
             ) : !result.cardMatches?.length && result.result !== "ambiguous_card" ? (
@@ -645,7 +649,7 @@ export default function StaffGlobalScanner() {
                 This scanned identifier does not identify one verified active member.
               </p>
             ) : null}
-            {!granted && (
+            {!granted && result.result !== "banned" && (
               <p className="mt-5 rounded-2xl bg-red-50 p-4 text-lg font-black text-red-800">
                 DO NOT ALLOW ACCESS until verified by reception.
               </p>

@@ -2,6 +2,7 @@ export type NfcAccessResult =
   | "granted"
   | "expired"
   | "inactive"
+  | "banned"
   | "restricted_gym"
   | "unknown_card"
   | "disabled_card";
@@ -11,6 +12,7 @@ type NfcCardState = {
 };
 
 type NfcMemberState = {
+  activeBan?: boolean;
   status?: string | null;
   membershipExpiry?: string | null;
   cancellationEffectiveDate?: string | null;
@@ -47,6 +49,8 @@ export function evaluateNfcAccess({
   if (!card) {
     return { result: "unknown_card", granted: false };
   }
+
+  if (member?.activeBan) return { result: "banned", granted: false };
 
   if (card.status !== "active") {
     return { result: "disabled_card", granted: false };

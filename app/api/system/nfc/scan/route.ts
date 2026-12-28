@@ -95,12 +95,20 @@ export async function POST(request: NextRequest) {
       member = memberResult.data;
     }
 
+    let banReason: string | null = null;
+    if (member?.status === "archived") {
+      const ban = await supabase.from("bgm_member_bans").select("reason")
+        .eq("member_id", member.id).is("lifted_at", null).maybeSingle();
+      if (ban.error) throw ban.error;
+      banReason = ban.data?.reason ?? null;
+    }
     const today = todayString();
     const decision = evaluateNfcAccess({
       card: card ? { status: card.status } : null,
       member: member
         ? {
             status: member.status,
+            activeBan: banReason !== null,
             membershipExpiry: member.membership_expiry,
             cancellationEffectiveDate: member.cancellation_effective_date,
             accessScope: member.access_scope,
@@ -138,7 +146,8 @@ export async function POST(request: NextRequest) {
         gym_id: gymId,
         system_user_id: auth.context.systemUserId,
         device_id: deviceId || null,
-        result: decision.result,
+        // Preserve the existing stored result contract for reporting.
+        result: decision.result === "banned" ? "inactive" : decision.result,
         membership_expiry_snapshot: member?.membership_expiry || null,
         checkin_id: checkinId,
       })
@@ -172,6 +181,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       result: decision.result,
+      banReason: decision.result === "banned" ? banReason : null,
       granted: decision.granted,
       duplicate,
       scanId: scanResult.data.id,
@@ -190,6 +200,9 @@ export async function POST(request: NextRequest) {
             enrollmentGymId: member.enrollment_gym_id || null,
             enrollmentGymName,
             officialPhotoPath: member.official_photo_path || null,
+            photoUrl: decision.result === "banned" && member.official_photo_path
+              ? `/api/system/members/photo/${encodeURIComponent(member.id)}?inline=1`
+              : null,
           }
         : null,
     });

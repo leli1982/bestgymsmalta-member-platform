@@ -26,6 +26,7 @@ export function nfcReceptionPresentation(
   const titleMap: Record<Exclude<NfcAccessResult, "granted">, string> = {
     expired: "EXPIRED",
     inactive: "INACTIVE",
+    banned: "PERMANENTLY BANNED",
     restricted_gym: restrictedTitle,
     unknown_card: "UNKNOWN CARD",
     disabled_card: "CARD DISABLED",

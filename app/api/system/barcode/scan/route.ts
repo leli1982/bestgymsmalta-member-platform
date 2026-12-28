@@ -30,10 +30,11 @@ function effectiveAccess(member: any, today: string) {
   };
 }
 
-function accessFor(member: any, gymId?: string | null) {
+function accessFor(member: any, gymId?: string | null, activeBan = false) {
   return evaluateBarcodeAccess({
     member: {
       status: member.status,
+      activeBan,
       membershipExpiry: member.membership_expiry,
       cancellationEffectiveDate: member.cancellation_effective_date,
       accessScope: member.access_scope,
@@ -239,6 +240,7 @@ export async function POST(request: NextRequest) {
         | "granted"
         | "expired"
         | "inactive"
+        | "banned"
         | "restricted_gym"
         | "unknown_member"
         | "unknown_card"
@@ -248,6 +250,15 @@ export async function POST(request: NextRequest) {
       granted: boolean;
     };
 
+    // Active bans can only exist on archived members. Keep normal scan latency
+    // and existing ambiguous-card precedence unchanged.
+    let banReason: string | null = null;
+    if (member?.status === "archived" && !ambiguousPhysicalCard) {
+      const ban = await supabase.from("bgm_member_bans").select("reason")
+        .eq("member_id", member.id).is("lifted_at", null).maybeSingle();
+      if (ban.error) throw ban.error;
+      banReason = ban.data?.reason ?? null;
+    }
     const hasPhoto = Boolean(member?.official_photo_path);
     const photoRequired = Boolean(member && !hasPhoto);
 
@@ -255,6 +266,8 @@ export async function POST(request: NextRequest) {
       decision = { result: "invalid_barcode", granted: false };
     } else if (ambiguousPhysicalCard) {
       decision = { result: "ambiguous_card", granted: false };
+    } else if (member && banReason !== null) {
+      decision = accessFor(member, gymId, true);
     } else if (card && card.status !== "active" && activeLegacyClaimCount === 0) {
       decision = { result: "disabled_card", granted: false };
     } else if (!member) {
@@ -288,7 +301,9 @@ export async function POST(request: NextRequest) {
         gym_id: gymId,
         system_user_id: auth.context.systemUserId,
         device_id: deviceId || null,
-        result: decision.result,
+        // Keep the existing database result enum and historical reporting intact.
+        // The authenticated response below is explicitly "banned".
+        result: decision.result === "banned" ? "inactive" : decision.result,
         photo_required_warning: photoRequired,
         membership_expiry_snapshot: member?.membership_expiry || null,
         checkin_id: checkinId,
@@ -352,6 +367,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       result: decision.result,
+      banReason: decision.result === "banned" ? banReason : null,
       granted: decision.granted,
       duplicate,
       scanId: scanResult.data.id,
