@@ -49,12 +49,14 @@ function mapReport(row: any) {
   };
 }
 
-async function loadReportDetails(supabase: ReturnType<typeof getSupabaseAdmin>, reportId: string) {
-  const reportResult = await supabase
+async function loadReportDetails(supabase: ReturnType<typeof getSupabaseAdmin>, reportId: string, staffGymId?: string) {
+  let reportQuery = supabase
     .from("bgm_end_of_day_reports")
     .select("id,gym_id,business_date,staff_name,shift_sequence,shift_started_at,shift_ended_at,memberships_cash_cents,memberships_card_cents,memberships_other_cents,renewals_cash_cents,renewals_card_cents,renewals_other_cents,voucher_reimbursement_cents,student_voucher_review_count,bar_sales_cents,bar_cash_cents,bar_card_cents,bar_discrepancy_reason,counted_cash_cents,counted_card_cents,gross_cents,expenses_total_cents,daily_total_cents,submitted_at")
-    .eq("id", reportId)
-    .maybeSingle();
+    .eq("id", reportId);
+  // Restrict staff to the authenticated gym before loading any child snapshots.
+  if (staffGymId) reportQuery = reportQuery.eq("gym_id", staffGymId);
+  const reportResult = await reportQuery.maybeSingle();
   if (reportResult.error) throw reportResult.error;
   if (!reportResult.data) return null;
 
@@ -247,6 +249,48 @@ async function loadVoucherUsage(supabase: ReturnType<typeof getSupabaseAdmin>, r
   return summarizeEndOfDayVoucherUsage(rows);
 }
 
+// Standalone read-only history. Never use live preview totals or call a closing RPC.
+async function staffHistory(request: NextRequest) {
+  const auth = await requireSystemPermission(request, "end_of_day.submit");
+  if (auth.error || !auth.context) return auth.error;
+  const gymId = auth.context.gymId;
+  if (auth.context.isSuperAdmin || !gymId) return jsonError("Use a gym Staff account to view its previous End of Day reports.", 403);
+
+  const supabase = getSupabaseAdmin();
+  const reportId = clean(request.nextUrl.searchParams.get("reportId"));
+  if (reportId) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reportId)) return jsonError("Invalid End of Day report reference.", 400);
+    const report = await loadReportDetails(supabase, reportId, gymId);
+    if (!report) return jsonError("End of Day report not found.", 404);
+    return NextResponse.json({ report }, { headers: { "Cache-Control": "private, no-store" } });
+  }
+
+  const businessDate = clean(request.nextUrl.searchParams.get("businessDate"));
+  if (businessDate && !isValidCalendarDate(businessDate)) return jsonError("Enter a valid End of Day date.", 400);
+  let query = supabase.from("bgm_end_of_day_reports")
+    .select("id,business_date,staff_name,shift_sequence,shift_started_at,shift_ended_at,daily_total_cents,submitted_at")
+    .eq("gym_id", gymId)
+    .order("business_date", { ascending: false })
+    .order("shift_sequence", { ascending: false })
+    .limit(51);
+  if (businessDate) query = query.eq("business_date", businessDate);
+  const result = await query;
+  if (result.error) throw result.error;
+  const rows = result.data || [];
+  return NextResponse.json({
+    reports: rows.slice(0, 50).map((row) => ({
+      id: row.id,
+      businessDate: row.business_date,
+      staffName: row.staff_name,
+      shiftSequence: Number(row.shift_sequence || 1),
+      shiftStartedAt: row.shift_started_at || null,
+      shiftEndedAt: row.shift_ended_at || row.submitted_at,
+      dailyTotalCents: Number(row.daily_total_cents || 0),
+    })),
+    hasMore: rows.length > 50,
+  }, { headers: { "Cache-Control": "private, no-store" } });
+}
+
 async function adminGet(request: NextRequest) {
   const auth = await requireSuperAdmin(request);
   if (auth.error || !auth.context) return auth.error;
@@ -321,6 +365,9 @@ async function adminGet(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
+    if (request.nextUrl.searchParams.get("staffHistory") === "1") {
+      return await staffHistory(request);
+    }
     if (request.nextUrl.searchParams.get("admin") === "1" || request.nextUrl.searchParams.has("reportId")) {
       return await adminGet(request);
     }

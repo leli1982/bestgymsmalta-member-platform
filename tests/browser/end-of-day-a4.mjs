@@ -101,6 +101,52 @@ async function verifySubmittedReport(context, count, combined = false) {
   await page.close();
 }
 
+async function verifyPreviousReport(context) {
+  const page = await context.newPage();
+  const report = fixture(3, true);
+  const errors = [];
+  const requests = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.addInitScript(() => {
+    window.__printTestCalls = 0;
+    window.print = () => { window.__printTestCalls += 1; };
+  });
+  await page.route("**/api/system/end-of-day*", async route => {
+    requests.push(route.request().method());
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("staffHistory") !== "1") {
+      return route.fulfill({ json: { ...report, gymId: "bgm-browser-gym", submitted: false, shiftStartedAt: null } });
+    }
+    if (params.get("reportId")) return route.fulfill({ json: { report } });
+    return route.fulfill({ json: { reports: [{
+      id: report.id, businessDate: report.businessDate, staffName: report.staffName,
+      shiftSequence: 2, shiftStartedAt: null, shiftEndedAt: report.submittedAt, dailyTotalCents: report.dailyTotalCents,
+    }], hasMore: false } });
+  });
+  await page.goto(origin + "/staff/end-of-day");
+  const historyLink = page.getByRole("link", { name: "Reprint Previous End of Day" });
+  await historyLink.waitFor();
+  assert.equal(await historyLink.getAttribute("target"), "_blank");
+  await page.goto(origin + "/staff/end-of-day/history");
+  await page.getByRole("button", { name: /18\/11\/2026 · Shift 2/ }).click();
+  await page.getByRole("button", { name: "PRINT / REPRINT A4 END OF DAY" }).waitFor();
+  assert.equal(await page.evaluate(() => window.__printTestCalls), 0);
+  const article = page.locator(".bgm-eod-print-only");
+  assert.equal(await article.count(), 1);
+  assert.match(await article.textContent(), new RegExp(report.id));
+  const printed = await page.pdf({ preferCSSPageSize: true, printBackground: false });
+  assert.equal((Buffer.from(printed).toString("latin1").match(/\/Type\s*\/Page\b/g) || []).length, 1);
+  for (let i = 0; i < 2; i++) await page.getByRole("button", { name: "PRINT / REPRINT A4 END OF DAY" }).click();
+  assert.equal(await page.evaluate(() => window.__printTestCalls), 2);
+  await page.getByRole("button", { name: "Back to previous reports" }).click();
+  await page.getByRole("button", { name: /Shift 2/ }).waitFor();
+  assert.equal(await article.count(), 0);
+  assert.ok(requests.length >= 3);
+  assert.ok(requests.every(method => method === "GET"));
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function verifyCombinedEntry(context) {
   const page = await context.newPage();
   const report = { ...fixture(0), memberships:{cashCents:49500,cardCents:30000,otherCents:0}, renewals:{cashCents:49500,cardCents:15800,otherCents:0}, vouchers:[{voucherCode:"STUDENT VOUCHER",quantity:1,reimbursementTotalCents:30000}], barItems:[{itemName:"Test Bar sales",quantity:1,lineTotalCents:15290,unitPriceCents:15290}], voucherReimbursementCents:30000, barSalesCents:15290, grossCents:160090, dailyTotalCents:160090, countedCashCents:101920,countedCardCents:28170,barCashCents:2920,barCardCents:12370 };
@@ -147,6 +193,7 @@ try {
   await verifySubmittedReport(context, 3, true);
   await verifySubmittedReport(context, 70, true);
   await verifyCombinedEntry(context);
+  await verifyPreviousReport(context);
   console.log("PASS: monochrome End of Day A4 PDF is one page, no unintended reprint on reopen, manual reprint available");
 } finally {
   if (browser) await browser.close();
