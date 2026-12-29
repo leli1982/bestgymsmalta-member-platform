@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Printer } from "lucide-react";
 import { formatBarEuro } from "@/lib/barSalesCore";
+import EuropeanDateInput from "@/components/ui/EuropeanDateInput";
 import { SubmittedReport, type Report } from "./EndOfDayPage";
 
 type HistoryRow = {
@@ -22,7 +23,7 @@ function displayDate(value: string) {
 
 function displayTime(value: string | null) {
   if (!value) return "—";
-  return new Date(value).toLocaleTimeString("en-GB", { timeZone: "Europe/Malta", hour: "2-digit", minute: "2-digit" });
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Malta", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(value));
 }
 
 export default function EndOfDayHistory() {
@@ -102,7 +103,7 @@ export default function EndOfDayHistory() {
         ) : (
           <section className="bgm-eod-screen-report rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
             <label className="block text-sm font-black">Filter by report date
-              <input type="date" aria-label="Filter by report date" value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} className="mt-2 block w-full rounded-xl border border-zinc-300 bg-white p-3 text-zinc-950 sm:w-auto" />
+              <div className="mt-2 max-w-xs"><EuropeanDateInput ariaLabel="Filter by report date" value={businessDate} onValueChange={setBusinessDate} className="block w-full rounded-xl border border-zinc-300 bg-white p-3 text-zinc-950" /></div>
             </label>
             {!!businessDate && <button type="button" onClick={() => setBusinessDate("")} className="mt-2 text-sm font-bold text-orange-700">Show recent reports</button>}
             <div className="mt-4 space-y-3">
