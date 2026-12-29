@@ -10,7 +10,7 @@ type MoneySplit = { cashCents: number; cardCents: number; otherCents: number };
 type Voucher = { voucherCode: string; quantity: number; reimbursementTotalCents: number };
 type BarItem = { itemName: string; quantity: number; unitPriceCents: number; lineTotalCents: number };
 type Expense = { id?: string; description: string; amountCents: number };
-type Report = BarReconciliation & {
+export type Report = BarReconciliation & {
   id: string;
   gymName: string;
   businessDate: string;
@@ -169,7 +169,7 @@ function StaffClosingSummary({ sums, voucherCents, expectedBarCents }: { sums: R
   );
 }
 
-function SubmittedReport({ report }: { report: Report }) {
+export function SubmittedReport({ report }: { report: Report }) {
   const closing = staffClosingPayments(report.memberships, report.renewals, report.countedCashCents, report.countedCardCents, report.barSalesCents, report.voucherReimbursementCents);
   return (
     <div>
@@ -195,6 +195,14 @@ function SubmittedReport({ report }: { report: Report }) {
       {closing && <StaffClosingSummary sums={closing} voucherCents={report.voucherReimbursementCents} expectedBarCents={report.barSalesCents} />}
       </div>
     </div>
+  );
+}
+
+function PreviousEndOfDayLink() {
+  return (
+    <a href="/staff/end-of-day/history" target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-2 rounded-xl border border-zinc-300 bg-white px-4 py-3 text-sm font-black text-zinc-900">
+      Reprint Previous End of Day
+    </a>
   );
 }
 
@@ -249,7 +257,7 @@ export default function EndOfDayPage() {
   if (loading) return <main className="min-h-screen bg-zinc-50 p-8">Loading End of Day…</main>;
   if (!data) return <main className="min-h-screen bg-zinc-50 p-8"><p role="alert">{error || "Could not load End of Day."}</p><a href="/staff" className="text-orange-700 underline">Staff Home</a></main>;
   if (data.submitted && data.report) {
-    return <main className="min-h-screen bg-[#f6f6f6] px-4 py-6 text-zinc-950 sm:px-8"><div className="mx-auto max-w-4xl"><a href="/staff" className="mb-4 inline-flex items-center gap-1 text-sm font-black text-orange-700"><ArrowLeft className="h-4 w-4" /> Staff Home</a><SubmittedReport report={data.report} /></div></main>;
+    return <main className="min-h-screen bg-[#f6f6f6] px-4 py-6 text-zinc-950 sm:px-8"><div className="mx-auto max-w-4xl"><a href="/staff" className="mb-4 inline-flex items-center gap-1 text-sm font-black text-orange-700"><ArrowLeft className="h-4 w-4" /> Staff Home</a><div className="bgm-eod-screen-report mb-4"><PreviousEndOfDayLink /></div><SubmittedReport report={data.report} /></div></main>;
   }
 
   const memberships = data.memberships || { cashCents: 0, cardCents: 0, otherCents: 0 };
@@ -294,6 +302,7 @@ export default function EndOfDayPage() {
           <h1 className="text-3xl font-black">End of Day</h1>
           <p className="mt-2 text-sm font-bold text-zinc-600">{data.gymName} · {displayDate(data.businessDate)}</p>
           <p className="mt-1 text-sm text-zinc-500">Figures below are calculated automatically from the open financial period since the previous End of Day. Midnight does not reset them.</p>
+          <PreviousEndOfDayLink />
         </header>
         {error && <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">{error}</div>}
 
