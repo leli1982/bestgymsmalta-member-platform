@@ -10,16 +10,16 @@ const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "star
 let output = "", browser;
 for (const stream of [server.stdout, server.stderr]) stream.on("data", data => { output = (output + data).slice(-4000); });
 const currency = cents => new Intl.NumberFormat("en-MT", {style:"currency",currency:"EUR",minimumFractionDigits:2,maximumFractionDigits:2}).format(cents/100);
-const finance = (yearCents, monthCents) => ({
-  todayCents: 123456, monthCents, yearCents, previousCents: 24123456, comparisonCurrentCents: 27000000,
+const finance = (yearCents, monthCents, todayCents) => ({
+  todayCents, monthCents, yearCents, previousCents: 24123456, comparisonCurrentCents: 27000000,
   firstReportDate: "2026-11-24", previousFrom: null, previousThrough: null, comparisonFrom: null, comparisonThrough: null,
 });
 const gymNames=["Birkirkara Fitness","Birzebbuga Fitness","BUILD Fitness","Kirkop Fitness","Marsa Fitness","Marsascala Fitness","Neptunes Fitness","Pembroke Fitness","Sliema Fitness","Tal-Qroqq Fitness","Mosta Fitness","Additional Gym"] ;
-const snapshot = (businessDate, financeIncluded = true, year = 34_000_000, month = 4_000_000, count=10) => ({
+const snapshot = (businessDate, financeIncluded = true, year = 34_000_000, month = 4_000_000, count=10, today=1_234_560) => ({
   environment:"test", generatedAt:businessDate+"T09:00:00Z", businessDate, financeIncluded,
   gyms:Array.from({length:count},(_,i)=>({
     id:"gym-"+i,name:gymNames[i],checkins:100+i,activity:[1,3,2,0,3,4,0,6,2,3,2,5],
-    finance:financeIncluded?finance(i===0?year-(count-1)*Math.floor(year/count):Math.floor(year/count),i===0?month-(count-1)*Math.floor(month/count):Math.floor(month/count)):null,
+    finance:financeIncluded?finance(i===0?year-(count-1)*Math.floor(year/count):Math.floor(year/count),i===0?month-(count-1)*Math.floor(month/count):Math.floor(month/count),i===0?today-(count-1)*Math.floor(today/count):Math.floor(today/count)):null,
   })),
 });
 try {
@@ -30,9 +30,12 @@ try {
   }
   browser = await chromium.launch({headless:true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{}),args:["--no-sandbox"]});
   for (const [businessDate,width,height,count=10] of [
-    ["2026-12-24",1920,1080],["2026-12-24",390,844],["2026-12-31",1920,1080],["2027-01-01",1920,1080],["2027-03-15",1920,1080],
+    ["2026-12-24",1920,1080],["2026-12-24",390,844],["2026-12-31",1920,1080],["2027-01-01",1920,1080],["2027-01-02",1920,1080],["2027-01-02",390,844],["2027-03-15",1920,1080],
     ["2027-03-15",1280,720],["2027-03-15",900,900],["2027-03-15",390,844],["2027-03-15",320,640],["2027-03-15",844,390],["2027-03-15",320,568],["2027-03-15",640,320],["2027-03-15",430,932,11],["2027-03-15",390,844,7],["2027-03-15",390,700,12],
   ]) {
+    const yearValue=businessDate==="2027-01-01"?0:businessDate==="2027-01-02"?1_500_000:34_000_000;
+    const monthValue=businessDate==="2027-01-01"?0:businessDate==="2027-01-02"?1_500_000:4_000_000;
+    const todayValue=businessDate==="2027-01-01"?0:businessDate==="2027-01-02"?500_000:1_234_560;
     const context=await browser.newContext({viewport:{width,height},timezoneId:"Europe/Malta",...(width<=767||height<=540?{isMobile:true,hasTouch:true,deviceScaleFactor:1}:{})});
     // Fixture-only: no real APIs, accounts, or databases are used.
     await context.route("**/*",route=>{
@@ -40,7 +43,7 @@ try {
       if(url.origin!==origin) return route.abort();
       if(url.pathname==="/api/system/live-performance") {
         const isFinancial=url.searchParams.get("mode")!=="activity";
-        return route.fulfill({json:businessDate==="2027-01-01"?snapshot(businessDate,isFinancial,0,0,count):snapshot(businessDate,isFinancial,34_000_000,4_000_000,count)});
+        return route.fulfill({json:snapshot(businessDate,isFinancial,yearValue,monthValue,count,todayValue)});
       }
       if(url.pathname.startsWith("/api/")) return route.fulfill({json:{}});
       return route.continue();
@@ -51,8 +54,6 @@ try {
     const group=page.getByRole("region",{name:"Group overview"});
     await group.waitFor({state:"visible"});
     for(const label of ["TODAY","THIS MONTH","THIS YEAR","CHECK-INS TODAY"]) assert.equal(await group.getByText(label,{exact:true}).count(),1);
-    const yearValue=businessDate==="2027-01-01"?0:34_000_000;
-    const monthValue=businessDate==="2027-01-01"?0:4_000_000;
     assert.ok((await group.getByText("THIS YEAR",{exact:true}).locator("..").innerText()).includes(currency(yearValue)), "existing YTD figure retained");
     assert.ok((await group.getByText("THIS MONTH",{exact:true}).locator("..").innerText()).includes(currency(monthValue)), "existing month figure retained");
     const average=group.getByText("AVERAGE PER MONTH",{exact:true});
@@ -63,11 +64,16 @@ try {
     const annualText=await annual.locator("..").innerText();
     if(businessDate.startsWith("2026")||businessDate==="2027-01-01") {
       assert.match(averageText,/—/);assert.match(annualText,/—/);
-      assert.match(await group.innerText(),/after January closes/);
-      if(businessDate.startsWith("2026")) assert.match(await group.innerText(),/2027 forecast/);
+      assert.match(await group.innerText(),businessDate.startsWith("2026")?/2027 forecast available from 2 January/:/after today closes/);
+    } else if (businessDate==="2027-01-02") {
+      assert.ok(averageText.includes(currency(365_000_000/12)));
+      assert.ok(annualText.includes(currency(365_000_000)));
+      assert.match(await group.innerText(),/1 completed calendar day · annualised/);
     } else {
-      assert.ok(averageText.includes(currency(15_000_000)));
-      assert.ok(annualText.includes(currency(180_000_000)));
+      // 73 elapsed days; 365/73=5. Exclude €12,345.60 of open-day turnover.
+      assert.ok(averageText.includes(currency(163_827_200/12)));
+      assert.ok(annualText.includes(currency(163_827_200)));
+      assert.match(await group.innerText(),/73 completed calendar days · annualised/);
     }
     for(const label of [average,annual]) {
       const fits=await label.locator("..").evaluate(cell=>cell.lastElementChild.scrollWidth<=cell.lastElementChild.clientWidth+1);
